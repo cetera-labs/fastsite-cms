@@ -3,3 +3,5 @@
 ext-watermark
 /back-office/main.js.LICENSE.txt
 /.idea
+# рабочие файлы задач: скрипты, логи, дампы
+/tmp/

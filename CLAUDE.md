@@ -17,6 +17,9 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS/eCommerce. Репозитори�
 сайт http://localhost:8090/, админка `/cms/` (`admin` / `admin`), почта http://localhost:10081/. Правки PHP/JS/Twig видны
 сразу, `dev.sh build` нужен после изменения CSS старого UI или `composer.json`, `dev.sh reset` — переустановка с нуля.
 Тесты — `sh dev/dev.sh test` (PHPUnit, ~20 с, `tests/`) и `sh dev/dev.sh e2e` (Playwright, ~50 с, `e2e/`); статический анализ — `sh dev/dev.sh phpstan` (уровень 1, накопленные замечания в `phpstan-baseline.neon`). Подробности — `dev/README.md`. `make` на Windows нет, поэтому основная команда — `dev/dev.sh` из Git Bash.
+Справочник CMS для ИИ-агентов — `manifests/` (`widgets.json`, `events.json`, `prefs.json`, `rights.json`), собирается `dev/gen-manifests.php`
+по команде `sh dev/dev.sh manifests` и коммитится вместе с кодом; `ManifestsTest` ловит устаревший файл. При правке `initWidgets()`,
+регистрации событий, констант в `cms/include/constants.php` или `FAQ.txt` манифесты нужно пересобрать.
 
 ## Сборка
 

@@ -1,0 +1,255 @@
+{
+    "about": "Права доступа: предопределённые группы, разрешения на разделы и правила их проверки.",
+    "generatedBy": "php dev/gen-manifests.php (запускается как sh dev/dev.sh manifests)",
+    "sources": {
+        "константы": "cms/include/constants.php",
+        "проверки пользователя": "Cetera\\User::hasRight(), allowBackOffice(), allowAdmin(), allowCat()",
+        "проверки раздела": "Cetera\\Section::allowAccess()",
+        "группы плагинов": "Cetera\\BackOffice::addUserGroup(), id группы меньше нуля"
+    },
+    "howToRead": {
+        "groups": "id предопределённых групп отрицательные; свои группы добавляют плагины",
+        "checkedIn": "места, где константу сверяют с правами пользователя или разделом",
+        "rules": "как проверяют право: читать вместе с указанными методами",
+        "adminOnlyScripts": "скрипты, которые пускают только администратора; остальные скрипты админки проверяют доступ в back-office"
+    },
+    "rules": [
+        {
+            "method": "Cetera\\User::hasRight($group_id)",
+            "at": "cms/include/classes/Cetera/User.php:360",
+            "behavior": "заблокированный пользователь — нет; администратор — да для любой группы; иначе проверка членства в группе"
+        },
+        {
+            "method": "Cetera\\User::allowBackOffice()",
+            "at": "cms/include/classes/Cetera/User.php:250",
+            "behavior": "нужна группа GROUP_BACKOFFICE или GROUP_ADMIN и отсутствие блокировки"
+        },
+        {
+            "method": "Cetera\\User::allowAdmin()",
+            "at": "cms/include/classes/Cetera/User.php:261",
+            "behavior": "только GROUP_ADMIN; isAdmin() — это она же"
+        },
+        {
+            "method": "Cetera\\User::isSuperUser()",
+            "at": "cms/include/classes/Cetera/User.php:284",
+            "behavior": "пользователь с id ADMIN_ID; он один может создавать защищённые разделы, материалы, типы материалов и группы"
+        },
+        {
+            "method": "Cetera\\User::allowCat($permission, $catalog)",
+            "at": "cms/include/classes/Cetera/User.php:296",
+            "behavior": "администратору можно всё; без доступа в back-office нельзя; иначе Section::allowAccess по группам пользователя"
+        },
+        {
+            "method": "Cetera\\Section::allowAccess($permission, $groups)",
+            "at": "cms/include/classes/Cetera/Section.php:allowAccess",
+            "behavior": "при включённом наследовании спрашивает родителя, иначе ищет строку в таблице users_groups_allow_cat"
+        },
+        {
+            "method": "Cetera\\User::allowFilesystem($path)",
+            "at": "cms/include/classes/Cetera/User.php:321",
+            "behavior": "нужен доступ в back-office, дальше запрет по таблице users_groups_deny_filesystem"
+        }
+    ],
+    "groups": [
+        {
+            "const": "GROUP_ADMIN",
+            "value": -3,
+            "description": "Администраторы",
+            "at": "cms/include/constants.php:105",
+            "checkedIn": [
+                "cms/include/classes/Cetera/User.php:264"
+            ],
+            "checkedCount": 1
+        },
+        {
+            "const": "GROUP_ALL",
+            "value": -1,
+            "description": "Все пользователи",
+            "at": "cms/include/constants.php:103"
+        },
+        {
+            "const": "GROUP_ANONYMOUS",
+            "value": -5,
+            "description": "Анонимы",
+            "at": "cms/include/constants.php:107"
+        },
+        {
+            "const": "GROUP_BACKOFFICE",
+            "value": -2,
+            "description": "Пользователи БО",
+            "at": "cms/include/constants.php:104",
+            "checkedIn": [
+                "cms/include/classes/Cetera/User.php:253"
+            ],
+            "checkedCount": 1
+        },
+        {
+            "const": "GROUP_CONTENT",
+            "value": -7,
+            "description": "Контент-редакторы",
+            "at": "cms/include/constants.php:109",
+            "checkedIn": [
+                "cms/include/classes/Cetera/BackOffice.php:172",
+                "cms/include/data_tree.php:25"
+            ],
+            "checkedCount": 2
+        },
+        {
+            "const": "GROUP_EXTERNAL",
+            "value": -4,
+            "description": "Пользователи внешние",
+            "at": "cms/include/constants.php:106"
+        },
+        {
+            "const": "GROUP_LOCAL",
+            "value": -6,
+            "description": "Зарегистрированные",
+            "at": "cms/include/constants.php:108"
+        }
+    ],
+    "sectionPermissions": [
+        {
+            "const": "PERM_CAT_ADMIN",
+            "value": 7,
+            "description": "Изменение свойств раздела",
+            "at": "cms/include/constants.php:132"
+        },
+        {
+            "const": "PERM_CAT_ALL_MAT",
+            "value": 6,
+            "description": "Работа с материалами других авторов",
+            "at": "cms/include/constants.php:129"
+        },
+        {
+            "const": "PERM_CAT_MAT_PUB",
+            "value": 9,
+            "description": "Публикация материалов",
+            "at": "cms/include/constants.php:138"
+        },
+        {
+            "const": "PERM_CAT_OWN_MAT",
+            "value": 5,
+            "description": "Работа со своими материалами",
+            "at": "cms/include/constants.php:126"
+        },
+        {
+            "const": "PERM_CAT_VIEW",
+            "value": 8,
+            "description": "Возможность видеть раздел",
+            "at": "cms/include/constants.php:135"
+        }
+    ],
+    "virtualCatalogs": [
+        {
+            "const": "CATALOG_VIRTUAL_HIDDEN",
+            "value": -1,
+            "description": "виртуальный каталог, где хранятся материалы из поля \"Набор материалов\"",
+            "at": "cms/include/constants.php:120"
+        },
+        {
+            "const": "CATALOG_VIRTUAL_USERS",
+            "value": -2,
+            "description": "виртуальный каталог, где хранятся пользователи",
+            "at": "cms/include/constants.php:121"
+        }
+    ],
+    "externalUserTypes": [
+        {
+            "const": "USER_ANONYMOUS",
+            "value": -5,
+            "description": "Анонимы",
+            "at": "cms/include/constants.php:111"
+        },
+        {
+            "const": "USER_FACEBOOK",
+            "value": -6,
+            "description": "Пользователи FB",
+            "at": "cms/include/constants.php:112"
+        },
+        {
+            "const": "USER_GOOGLE",
+            "value": -9,
+            "description": "Пользователи ggl",
+            "at": "cms/include/constants.php:115"
+        },
+        {
+            "const": "USER_LJ",
+            "value": -11,
+            "at": "cms/include/constants.php:117"
+        },
+        {
+            "const": "USER_ODNOKLASSNIKI",
+            "value": -10,
+            "at": "cms/include/constants.php:116"
+        },
+        {
+            "const": "USER_TWITTER",
+            "value": -7,
+            "description": "Пользователи twitter",
+            "at": "cms/include/constants.php:113"
+        },
+        {
+            "const": "USER_VK",
+            "value": -8,
+            "description": "Пользователи vk",
+            "at": "cms/include/constants.php:114"
+        }
+    ],
+    "boMenuSections": [
+        {
+            "const": "MENU_ADMIN",
+            "value": 400,
+            "at": "cms/include/constants.php:97"
+        },
+        {
+            "const": "MENU_INTERACTIVES",
+            "value": 100,
+            "at": "cms/include/constants.php:98"
+        },
+        {
+            "const": "MENU_PLUGINS",
+            "value": 300,
+            "at": "cms/include/constants.php:96"
+        },
+        {
+            "const": "MENU_SERVICE",
+            "value": 200,
+            "at": "cms/include/constants.php:95"
+        },
+        {
+            "const": "MENU_SITE",
+            "value": 100,
+            "at": "cms/include/constants.php:94"
+        }
+    ],
+    "adminOnlyScripts": {
+        "note": "проверка в начале скрипта; остальным скриптам админки достаточно доступа в back-office",
+        "requireAdmin": [
+            "cms/include/action_backup.php",
+            "cms/include/action_catalog.php",
+            "cms/include/action_eventlog.php",
+            "cms/include/action_groups.php",
+            "cms/include/action_plugins.php",
+            "cms/include/action_prefs.php",
+            "cms/include/action_themes.php",
+            "cms/include/action_types.php",
+            "cms/include/action_users.php",
+            "cms/include/data_catalog.php",
+            "cms/include/data_groups.php",
+            "cms/include/data_plugins.php",
+            "cms/include/data_plugins_lib.php",
+            "cms/include/data_theme_content.php",
+            "cms/include/data_themes.php",
+            "cms/include/data_themes_lib.php",
+            "cms/include/data_types.php",
+            "cms/include/data_vars.php",
+            "cms/include/ui_groups.php",
+            "cms/include/welcome_new.php"
+        ],
+        "requireBackOffice": [
+            "cms/include/action_login.php",
+            "cms/include/common_bo.php",
+            "cms/include/config.php"
+        ]
+    }
+}

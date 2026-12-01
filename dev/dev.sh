@@ -22,6 +22,7 @@ usage() {
   install  пройти мастер установки CMS, если она ещё не установлена
   test     запустить тесты (PHPUnit), аргументы передаются phpunit: dev/dev.sh test --filter Http
   phpstan  статический анализ ядра; накопленные замечания — в phpstan-baseline.neon
+  manifests сгенерировать манифесты CMS для ИИ-агентов в manifests/ (--all — виджеты вместе с плагинами dev-сайта, в stdout)
   e2e      проверки в браузере (Playwright), аргументы передаются playwright: dev/dev.sh e2e -g Меню
   bash     shell в php-контейнере (/var/www/site)
   mysql    консоль MySQL
@@ -52,6 +53,7 @@ case $cmd in
     install) php_exec sh vendor/cetera-labs/cetera-cms/dev/bin/install.sh ;;
     test)    php_exec php vendor/bin/phpunit -c vendor/cetera-labs/cetera-cms/phpunit.xml.dist "$@" ;;
     phpstan) php_exec php vendor/bin/phpstan analyse -c vendor/cetera-labs/cetera-cms/phpstan.neon.dist --memory-limit=1G "$@" ;;
+    manifests) php_exec php vendor/cetera-labs/cetera-cms/dev/gen-manifests.php "$@" ;;
     e2e)     dc run --rm e2e sh -c 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test "$@"' e2e "$@" ;;
     bash)    php_exec bash ;;
     mysql)   dc exec db mysql -ucetera -pcetera cetera ;;

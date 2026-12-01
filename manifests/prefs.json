@@ -1,0 +1,392 @@
+{
+    "about": "Настройки сайта из ini-файла DOCROOT/.prefs: ключ, значение по умолчанию, где читается.",
+    "generatedBy": "php dev/gen-manifests.php (запускается как sh dev/dev.sh manifests)",
+    "sources": {
+        "описания": "FAQ.txt",
+        "чтение": "Cetera\\Application::getVar()",
+        "файлы": "PREFS_FILE и PREFS_FILE_LOCAL из cms/include/constants.php, .prefs.local применяют в режиме разработки"
+    },
+    "howToRead": {
+        "documented=false": "код читает ключ, но в FAQ.txt про него не написано",
+        "disabledInFaq=true": "в FAQ.txt ключ закомментирован: это необязательная настройка со значением по умолчанию",
+        "readCount": "сколько мест в репозитории обращаются к ключу"
+    },
+    "prefs": [
+        {
+            "key": "api_jwt_key",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Api/AbstractController.php:115"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "api_jwt_lifetime",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Api/AbstractController.php:123"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "auth_inactivity_seconds",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/User.php:431"
+            ],
+            "readCount": 1,
+            "fallbackConstant": "AUTH_INACTIVITY_SECONDS"
+        },
+        {
+            "key": "cache_file",
+            "documented": true,
+            "description": "Использовать файлы для кэширования каталог для кэширования WWWROOT/.cache/filecache",
+            "example": "0",
+            "type": "bool",
+            "readIn": [
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:56"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "cache_memcache",
+            "documented": true,
+            "description": "Использовать memcached (если установлен) для кэширования",
+            "example": "1",
+            "type": "bool",
+            "readIn": [
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:34"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "cache_memcached",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:45"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "ckeditor.config",
+            "documented": false,
+            "readIn": [
+                "cms/include/editors/ckeditor/config.php:58",
+                "cms/include/editors/ckeditor/config.php:60"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "class_compability",
+            "documented": false,
+            "readIn": [
+                "cms/include/common.php:48"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "dbcharset",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:567"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "dbdriver",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:554",
+                "cms/include/setup.php:184"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "dbhost",
+            "documented": true,
+            "description": "Параметры базы данных",
+            "example": "localhost",
+            "type": "string",
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:541",
+                "cms/include/classes/Cetera/Application.php:553",
+                "cms/include/classes/Cetera/Theme.php:434",
+                "cms/setup.php:188"
+            ],
+            "readCount": 4
+        },
+        {
+            "key": "dbname",
+            "documented": true,
+            "example": "xbit_new",
+            "type": "string",
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:542",
+                "cms/include/classes/Cetera/Application.php:550",
+                "cms/include/classes/Cetera/Util.php:30",
+                "cms/include/setup.php:131",
+                "cms/setup.php:189"
+            ],
+            "readCount": 5
+        },
+        {
+            "key": "dbpass",
+            "documented": true,
+            "type": "string",
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:552",
+                "cms/include/classes/Cetera/Theme.php:436",
+                "cms/include/classes/Cetera/Util.php:31",
+                "cms/setup.php:191"
+            ],
+            "readCount": 4
+        },
+        {
+            "key": "dbuser",
+            "documented": true,
+            "example": "root",
+            "type": "string",
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:551",
+                "cms/include/classes/Cetera/Theme.php:435",
+                "cms/setup.php:190"
+            ],
+            "readCount": 3
+        },
+        {
+            "key": "debug_level",
+            "documented": true,
+            "description": "Посылать отладочные сообщения в FirePHP",
+            "example": "1",
+            "type": "bool",
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:724"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "debug_sql",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:563"
+            ],
+            "readCount": 1,
+            "fallbackConstant": "DEBUG_SQL"
+        },
+        {
+            "key": "default_image",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/ImageTransform.php:636",
+                "cms/include/classes/Cetera/ImageTransform.php:637"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "developer_key",
+            "documented": false,
+            "readIn": [
+                "cms/include/action_themes.php:78",
+                "cms/include/action_themes.php:79",
+                "cms/include/action_themes.php:83",
+                "cms/include/action_themes.php:84",
+                "cms/include/config.php:116"
+            ],
+            "readCount": 5
+        },
+        {
+            "key": "editor.autoflow",
+            "documented": false,
+            "readIn": [
+                "cms/include/data_object_for_edit.php:52",
+                "cms/include/ui_material_edit.php:60"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "file_upload_max_width",
+            "documented": false,
+            "readIn": [
+                "cms/include/common.php:72",
+                "cms/include/common.php:75"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "fo_allow_pw",
+            "documented": true,
+            "example": "test",
+            "disabledInFaq": true,
+            "type": "string",
+            "readIn": [
+                "cms/fo.php:99"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "fo_allow_user",
+            "documented": true,
+            "example": "test",
+            "disabledInFaq": true,
+            "type": "string"
+        },
+        {
+            "key": "fo_allow_users",
+            "documented": true,
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/fo.php:97",
+                "cms/fo.php:101"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "fo_allow_users_bo",
+            "documented": true,
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/fo.php:109"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "fo_close",
+            "documented": true,
+            "description": "Ограничение доступа к FO",
+            "example": "0",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/fo.php:92"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "fo_close_msg",
+            "documented": true,
+            "example": "Site closed",
+            "disabledInFaq": true,
+            "type": "string",
+            "readIn": [
+                "cms/fo.php:94"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "htmleditor.body_class",
+            "documented": true,
+            "description": "класс body редактора",
+            "example": "ordinary",
+            "disabledInFaq": true,
+            "type": "string",
+            "readIn": [
+                "cms/include/editors/ckeditor/config.php:50",
+                "cms/include/editors/ckeditor/config.php:51"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "htmleditor.config",
+            "documented": false,
+            "readIn": [
+                "cms/include/editors/ckeditor/field_base.php:38",
+                "cms/include/editors/ckeditor/field_base.php:39"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "htmleditor.css",
+            "documented": true,
+            "description": "css для встроенного html редактора",
+            "example": "/css/style.css",
+            "disabledInFaq": true,
+            "type": "string",
+            "readIn": [
+                "cms/include/editors/ckeditor/config.php:47",
+                "cms/include/editors/ckeditor/config.php:48"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "htmleditor.styles",
+            "documented": false,
+            "readIn": [
+                "cms/include/editors/ckeditor/config.php:53",
+                "cms/include/editors/ckeditor/config.php:54"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "memcache_server",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:40",
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:41"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "memcached_server",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:51",
+                "cms/include/classes/Cetera/Cache/Backend/Backend.php:52"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "module_disable",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Plugin.php:108",
+                "cms/include/classes/Cetera/Plugin.php:182",
+                "cms/include/classes/Cetera/Plugin.php:193"
+            ],
+            "readCount": 3,
+            "writtenIn": [
+                "cms/include/classes/Cetera/Plugin.php:184",
+                "cms/include/classes/Cetera/Plugin.php:195"
+            ]
+        },
+        {
+            "key": "monolog",
+            "documented": false,
+            "readIn": [
+                "cms/include/classes/Cetera/Application.php:689"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "setup_done",
+            "documented": true,
+            "description": "Указывает, что дистрибутив установлен Если этот параметр отсутствует, то работает перенаправление на скрипт установки",
+            "example": "1",
+            "type": "bool",
+            "readIn": [
+                "cms/include/setup.php:8",
+                "cms/index.php:14"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "setup_theme",
+            "documented": false,
+            "readIn": [
+                "cms/include/welcome_new.php:24"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "stats_filter",
+            "documented": true,
+            "description": "Не считать статистику для определенных IP список IP через ,",
+            "example": "0.0.0.0",
+            "disabledInFaq": true,
+            "type": "string"
+        }
+    ]
+}

@@ -1,0 +1,676 @@
+{
+    "about": "Зарегистрированные виджеты ядра: имя, класс, параметры по умолчанию, шаблоны, редакторы в back-office.",
+    "generatedBy": "php dev/gen-manifests.php (запускается как sh dev/dev.sh manifests)",
+    "sources": {
+        "реестр виджетов": "Cetera\\Application::initWidgets() и registerWidget()",
+        "параметры": "метод initParams() класса виджета",
+        "вызов из PHP": "Cetera\\Application::getWidget($name, $params)",
+        "вызов из Twig": "Cetera\\Twig\\TokenParser\\Widget"
+    },
+    "howToRead": {
+        "params": "значения, которые виджет подставляет, если параметр не задан",
+        "paramsNotDeclared": "параметры, которые код читает через getParam(), но не объявляет в initParams(): у них нет значения по умолчанию",
+        "placeable": "false — виджет не добавляют руками из админки, его вставляют в шаблон кодом или тегом widget",
+        "editor": "правило выбора редактора: config[ui], иначе Cetera.widget.<name> (cms/app/widget/Panel.js:21)"
+    },
+    "templateLookup": {
+        "по умолчанию": "cms/twig_templates/widgets/<имя виджета в нижнем регистре>/<template>",
+        "переопределение в теме": "themes/<тема>/widgets/<имя виджета>/<template>",
+        "переопределение в плагине": "<плагин>/widgets/<имя виджета>/<template>, путь берётся из registerWidget()",
+        "namespace Twig": "@widget — тема и плагины, @widget_distrib — шаблоны ядра (Cetera\\Application::getTwig())"
+    },
+    "widgets": [
+        {
+            "name": "Breadcrumbs",
+            "title": "\"Хлебные крошки\"",
+            "class": "\\Cetera\\Widget\\Breadcrumbs",
+            "file": "cms/include/classes/Cetera/Widget/Breadcrumbs.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog"
+            ],
+            "placeable": false,
+            "editor": {
+                "class": "Cetera.widget.Breadcrumbs"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/breadcrumbs/default.twig",
+                "cms/twig_templates/widgets/breadcrumbs/path.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Breadcrumbs', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Breadcrumbs' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "catalog": 0,
+                "root": "Главная",
+                "template": "default.twig",
+                "add": false
+            }
+        },
+        {
+            "name": "Calendar",
+            "title": "Календарь",
+            "class": "\\Cetera\\Widget\\Calendar",
+            "file": "cms/include/classes/Cetera/Widget/Calendar.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog"
+            ],
+            "placeable": false,
+            "icon": "/cms/images/math2.gif",
+            "editor": {
+                "class": "Cetera.widget.Calendar"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/calendar/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Calendar', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Calendar' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig",
+                "catalog": 0,
+                "date_param": "date",
+                "date": null,
+                "day_url": "?{date_param}={date}",
+                "month_url": "?{date_param}={date}&month=1",
+                "subsections": true,
+                "ajax": false
+            }
+        },
+        {
+            "name": "Container",
+            "title": "Контейнер",
+            "class": "\\Cetera\\Widget\\Container",
+            "file": "cms/include/classes/Cetera/Widget/Container.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "icon": "/cms/images/16X16/pack.gif",
+            "editor": {
+                "class": "Cetera.widget.Container",
+                "legacyUi": "cms/app/widget/Container.js",
+                "modernUi": "back-office/app/desktop/src/widget/Container.js"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/container/default.twig",
+                "cms/twig_templates/widgets/container/page.twig",
+                "cms/twig_templates/widgets/container/visual.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Container', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Container' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig"
+            },
+            "paramsNotDeclared": [
+                "widgets"
+            ]
+        },
+        {
+            "name": "File",
+            "title": "Файл",
+            "class": "\\Cetera\\Widget\\File",
+            "file": "cms/include/classes/Cetera/Widget/File.php",
+            "extends": "\\Cetera\\Widget\\Widget",
+            "placeable": false,
+            "icon": "/cms/images/16X16/documents.gif",
+            "editor": {
+                "class": "Cetera.widget.File",
+                "legacyUi": "cms/app/widget/File.js",
+                "modernUi": "back-office/app/desktop/src/widget/File.js"
+            },
+            "call": {
+                "php": "$application->getWidget('File', ['template' => 'default.twig'])",
+                "twig": "{% widget 'File' with {'template': 'default.twig'} %}"
+            },
+            "paramsNotDeclared": [
+                "file"
+            ]
+        },
+        {
+            "name": "Filter",
+            "title": "Фильтр",
+            "class": "\\Cetera\\Widget\\Filter",
+            "file": "cms/include/classes/Cetera/Widget/Filter.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "editor": {
+                "class": "Cetera.widget.Filter"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/filter/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Filter', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Filter' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "filter": false,
+                "action": null,
+                "css_class": "filter",
+                "template": "default.twig"
+            }
+        },
+        {
+            "name": "Html",
+            "title": "HTML",
+            "class": "\\Cetera\\Widget\\Html",
+            "file": "cms/include/classes/Cetera/Widget/Html.php",
+            "extends": "\\Cetera\\Widget\\Widget",
+            "placeable": true,
+            "icon": "/cms/images/html.gif",
+            "editor": {
+                "class": "Cetera.widget.Html",
+                "legacyUi": "cms/app/widget/Html.js",
+                "modernUi": "back-office/app/desktop/src/widget/Html.js"
+            },
+            "call": {
+                "php": "$application->getWidget('Html', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Html' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "Это виджет HTML"
+            }
+        },
+        {
+            "name": "List",
+            "title": "Список материалов",
+            "class": "\\Cetera\\Widget\\WList",
+            "file": "cms/include/classes/Cetera/Widget/WList.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog",
+                "\\Cetera\\Widget\\Traits\\Paginator"
+            ],
+            "placeable": true,
+            "icon": "/cms/images/icon_list.png",
+            "editor": {
+                "class": "Cetera.widget.List",
+                "legacyUi": "cms/app/widget/List.js",
+                "modernUi": "back-office/app/desktop/src/widget/List.js"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/list/accordion.twig",
+                "cms/twig_templates/widgets/list/carousel.twig",
+                "cms/twig_templates/widgets/list/default.twig",
+                "cms/twig_templates/widgets/list/menu.twig",
+                "cms/twig_templates/widgets/list/slider.twig",
+                "cms/twig_templates/widgets/list/slider2.twig",
+                "cms/twig_templates/widgets/list/tiles-big.twig",
+                "cms/twig_templates/widgets/list/tiles.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('List', ['template' => 'default.twig'])",
+                "twig": "{% widget 'List' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "name": "",
+                "catalog": 0,
+                "where": null,
+                "limit": 10,
+                "page": null,
+                "page_param": "page",
+                "order": "dat",
+                "sort": "DESC",
+                "catalog_link": null,
+                "iterator": null,
+                "paginator": false,
+                "paginator_url": "?{query_string}",
+                "paginator_template": false,
+                "ajax": false,
+                "infinite": false,
+                "subsections": false,
+                "css_class": "content",
+                "css_row": "",
+                "template": "default.twig",
+                "filter": null,
+                "not_found_block": false,
+                "not_found_text": "<div class=\"callout primary\">Материалы не найдены</div>",
+                "materials": null
+            },
+            "paramsNotDeclared": [
+                "subfolders",
+                "type"
+            ]
+        },
+        {
+            "name": "List.Sections",
+            "title": "Список подразделов",
+            "class": "\\Cetera\\Widget\\ListSections",
+            "file": "cms/include/classes/Cetera/Widget/ListSections.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog",
+                "\\Cetera\\Widget\\Traits\\Paginator"
+            ],
+            "placeable": true,
+            "icon": "/cms/images/icon_list.png",
+            "editor": {
+                "class": "Cetera.widget.List.Sections"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/list.sections/accordion.twig",
+                "cms/twig_templates/widgets/list.sections/carousel.twig",
+                "cms/twig_templates/widgets/list.sections/default.twig",
+                "cms/twig_templates/widgets/list.sections/menu.twig",
+                "cms/twig_templates/widgets/list.sections/slider.twig",
+                "cms/twig_templates/widgets/list.sections/slider2.twig",
+                "cms/twig_templates/widgets/list.sections/tiles-big.twig",
+                "cms/twig_templates/widgets/list.sections/tiles.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('List.Sections', ['template' => 'default.twig'])",
+                "twig": "{% widget 'List.Sections' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "name": "",
+                "catalog": 0,
+                "where": null,
+                "limit": 10,
+                "page": null,
+                "page_param": "page",
+                "order": "dat",
+                "sort": "DESC",
+                "catalog_link": null,
+                "iterator": null,
+                "paginator": false,
+                "paginator_url": "?{query_string}",
+                "paginator_template": false,
+                "ajax": false,
+                "infinite": false,
+                "subsections": false,
+                "css_class": "content",
+                "css_row": "",
+                "template": "default.twig",
+                "filter": false,
+                "inherit": true
+            },
+            "paramsNotDeclared": [
+                "subfolders"
+            ]
+        },
+        {
+            "name": "Material",
+            "title": "Материал",
+            "class": "\\Cetera\\Widget\\Material",
+            "file": "cms/include/classes/Cetera/Widget/Material.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Material",
+                "\\Cetera\\Widget\\Traits\\Meta"
+            ],
+            "placeable": true,
+            "icon": "/cms/images/math1.gif",
+            "editor": {
+                "class": "Cetera.widget.Material",
+                "legacyUi": "cms/app/widget/Material.js",
+                "modernUi": "back-office/app/desktop/src/widget/Material.js"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/material/card.twig",
+                "cms/twig_templates/widgets/material/default.twig",
+                "cms/twig_templates/widgets/material/news.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Material', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Material' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig",
+                "material": 0,
+                "catalog": 0,
+                "material_type": 0,
+                "material_id": 0,
+                "material_alias": null,
+                "share_buttons": false,
+                "show_pic": false,
+                "show_meta": false,
+                "unpublished": false
+            }
+        },
+        {
+            "name": "Menu",
+            "title": "Меню раздела",
+            "class": "\\Cetera\\Widget\\Menu",
+            "file": "cms/include/classes/Cetera/Widget/Menu.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog"
+            ],
+            "placeable": false,
+            "icon": "/cms/images/folders.gif",
+            "editor": {
+                "class": "Cetera.widget.Menu",
+                "legacyUi": "cms/app/widget/Menu.js",
+                "modernUi": "back-office/app/desktop/src/widget/Menu.js"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/menu/default.twig",
+                "cms/twig_templates/widgets/menu/tiles.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Menu', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Menu' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "name": "",
+                "menu": 0,
+                "menu_alias": 0,
+                "catalog": 0,
+                "depth": 1,
+                "css_class": "menu",
+                "css_class_submenu": false,
+                "expand_active": false,
+                "materials_show": false,
+                "materials_hide_index": true,
+                "template": "default.twig"
+            }
+        },
+        {
+            "name": "MenuUser",
+            "title": "Пользовательское меню",
+            "class": "\\Cetera\\Widget\\MenuUser",
+            "file": "cms/include/classes/Cetera/Widget/MenuUser.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": true,
+            "icon": "/cms/images/icon_menu.png",
+            "editor": {
+                "class": "Cetera.widget.MenuUser",
+                "legacyUi": "cms/app/widget/MenuUser.js",
+                "modernUi": "back-office/app/desktop/src/widget/MenuUser.js"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/menuuser/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('MenuUser', ['template' => 'default.twig'])",
+                "twig": "{% widget 'MenuUser' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "name": "",
+                "menu": 0,
+                "alias": null,
+                "depth": 1,
+                "css_class": "menu",
+                "template": "default.twig"
+            }
+        },
+        {
+            "name": "Paginator",
+            "title": "Страничная навигация",
+            "class": "\\Cetera\\Widget\\Paginator",
+            "file": "cms/include/classes/Cetera/Widget/Paginator.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "editor": {
+                "class": "Cetera.widget.Paginator"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/paginator/default.twig",
+                "cms/twig_templates/widgets/paginator/infinite-auto.twig",
+                "cms/twig_templates/widgets/paginator/infinite.twig",
+                "cms/twig_templates/widgets/paginator/simple.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Paginator', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Paginator' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "iterator": null,
+                "url": "?page={page}",
+                "template": "default.twig"
+            }
+        },
+        {
+            "name": "Search",
+            "title": "Поиск по сайту",
+            "class": "\\Cetera\\Widget\\Search",
+            "file": "cms/include/classes/Cetera/Widget/Search.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Paginator"
+            ],
+            "placeable": false,
+            "editor": {
+                "class": "Cetera.widget.Search"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/search/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Search', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Search' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "type": 1,
+                "min_length": 3,
+                "sections": null,
+                "search_subsections": true,
+                "fulltext": false,
+                "fulltext_boolean": false,
+                "morphology": false,
+                "translit": false,
+                "fields": "name, text, short",
+                "query_param": "query",
+                "query_placeholder": "Введите строку для поиска",
+                "button_text": "Искать",
+                "page_param": "page",
+                "page": null,
+                "items_per_page": 20,
+                "sort_field": "dat",
+                "sort_direction": "DESC",
+                "paginator": true,
+                "paginator_template": false,
+                "paginator_url": "?{query_string}",
+                "path_template": "path.twig",
+                "date_format": "d.m.Y",
+                "show_date": true,
+                "show_path": true,
+                "where": null,
+                "template": "default.twig"
+            },
+            "paramsNotDeclared": [
+                "debug"
+            ]
+        },
+        {
+            "name": "Section",
+            "title": "Раздел",
+            "class": "\\Cetera\\Widget\\Section",
+            "file": "cms/include/classes/Cetera/Widget/Section.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog",
+                "\\Cetera\\Widget\\Traits\\Meta"
+            ],
+            "placeable": false,
+            "icon": "/cms/images/math2.gif",
+            "editor": {
+                "class": "Cetera.widget.Section"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/section/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Section', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Section' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig",
+                "catalog": 0,
+                "show_meta": true,
+                "display_index": true,
+                "material_id": 0,
+                "material_alias": null,
+                "material_share_buttons": false,
+                "material_show_pic": false,
+                "material_template": null,
+                "material_unpublished": false,
+                "list_limit": 10,
+                "list_where": null,
+                "list_page": null,
+                "list_page_param": "page",
+                "list_order": "dat",
+                "list_sort": "DESC",
+                "list_paginator": true,
+                "list_template": null,
+                "list_subsections": false,
+                "paginator_template": null,
+                "page404_title": "Страница не найдена",
+                "page404_template": null
+            }
+        },
+        {
+            "name": "Section.Info",
+            "title": "Свойства раздела",
+            "class": "\\Cetera\\Widget\\SectionInfo",
+            "file": "cms/include/classes/Cetera/Widget/SectionInfo.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\Catalog",
+                "\\Cetera\\Widget\\Traits\\Meta"
+            ],
+            "placeable": true,
+            "icon": "/cms/images/folder.gif",
+            "editor": {
+                "class": "Cetera.widget.Section.Info"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/section.info/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('Section.Info', ['template' => 'default.twig'])",
+                "twig": "{% widget 'Section.Info' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig",
+                "catalog": 0,
+                "show_meta": true
+            }
+        },
+        {
+            "name": "User.Auth",
+            "title": "Форма входа",
+            "class": "\\Cetera\\Widget\\User\\Auth",
+            "file": "cms/include/classes/Cetera/Widget/User/Auth.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "icon": "/cms/images/user.gif",
+            "editor": {
+                "class": "Cetera.widget.User.Auth"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/user.auth/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('User.Auth', ['template' => 'default.twig'])",
+                "twig": "{% widget 'User.Auth' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "register_url": "/register",
+                "profile_url": "/personal",
+                "recover_password_url": false,
+                "template": "default.twig",
+                "authorized_redirect": false,
+                "ajax": false
+            },
+            "paramsNotDeclared": [
+                "ajaxCall"
+            ]
+        },
+        {
+            "name": "User.Profile.Edit",
+            "title": "Персональные данные",
+            "class": "\\Cetera\\Widget\\User\\ProfileEdit",
+            "file": "cms/include/classes/Cetera/Widget/User/ProfileEdit.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "icon": "/cms/images/user.gif",
+            "editor": {
+                "class": "Cetera.widget.User.Profile.Edit"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/user.profile.edit/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('User.Profile.Edit', ['template' => 'default.twig'])",
+                "twig": "{% widget 'User.Profile.Edit' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "template": "default.twig",
+                "unique_email": false,
+                "change_login": false,
+                "change_password": false,
+                "hide_fields": ""
+            }
+        },
+        {
+            "name": "User.Recover",
+            "title": "Форма восстановления пароля",
+            "class": "\\Cetera\\Widget\\User\\Recover",
+            "file": "cms/include/classes/Cetera/Widget/User/Recover.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "placeable": false,
+            "icon": "/cms/images/user.gif",
+            "editor": {
+                "class": "Cetera.widget.User.Recover"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/user.recover/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('User.Recover', ['template' => 'default.twig'])",
+                "twig": "{% widget 'User.Recover' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "unique_email": false,
+                "template": "default.twig",
+                "from_email": "no-reply@cetera.ru",
+                "from_name": false,
+                "ajax": false
+            },
+            "paramsNotDeclared": [
+                "success_message"
+            ]
+        },
+        {
+            "name": "User.Register",
+            "title": "Форма регистрации",
+            "class": "\\Cetera\\Widget\\User\\Register",
+            "file": "cms/include/classes/Cetera/Widget/User/Register.php",
+            "extends": "\\Cetera\\Widget\\Templateable",
+            "traits": [
+                "\\Cetera\\Widget\\Traits\\ReCaptcha"
+            ],
+            "placeable": false,
+            "icon": "/cms/images/user.gif",
+            "editor": {
+                "class": "Cetera.widget.User.Register"
+            },
+            "templates": [
+                "cms/twig_templates/widgets/user.register/default.twig"
+            ],
+            "call": {
+                "php": "$application->getWidget('User.Register', ['template' => 'default.twig'])",
+                "twig": "{% widget 'User.Register' with {'template': 'default.twig'} %}"
+            },
+            "params": {
+                "unique_email": false,
+                "email_is_login": false,
+                "check_password": true,
+                "template": "default.twig",
+                "success_auth": true,
+                "success_redirect": "/",
+                "recaptcha": false,
+                "recaptcha_site_key": null,
+                "recaptcha_secret_key": null
+            },
+            "paramsNotDeclared": [
+                "ajax"
+            ]
+        }
+    ]
+}

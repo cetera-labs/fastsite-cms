@@ -1,0 +1,314 @@
+{
+    "about": "События ядра: чем сообщить о действии и что при этом приходит в обработчик.",
+    "generatedBy": "php dev/gen-manifests.php (запускается как sh dev/dev.sh manifests)",
+    "sources": {
+        "константы": "cms/include/constants.php и Cetera\\Event",
+        "описание для журнала аудита": "Cetera\\BackOffice::registerEvent()",
+        "вызов": "Cetera\\Event::trigger()",
+        "подписка": "Cetera\\Event::attach()"
+    },
+    "howToSubscribe": {
+        "php": "\\Cetera\\Event::attach(EVENT_CORE_MATERIAL_AFTER_SAVE, function (string $event, array $params) { /* ... */ });",
+        "when": "вешать в config.php плагина: ядро вызывает обработчики синхронно в момент наступления события",
+        "wildcard": "Event::attach('*', ...) приходит на любое событие"
+    },
+    "journalNote": "Событие с inJournal=true зарегистрировано в BackOffice и попадает в журнал аудита; остальным обработчики пишут сами.",
+    "withoutJournalTitle": [
+        "CORE_MATERIAL_AFTER_SAVE",
+        "CORE_MATERIAL_BEFORE_SAVE",
+        "CORE_MATERIAL_COPY"
+    ],
+    "events": [
+        {
+            "name": "CORE_BO_LOGIN_FAIL",
+            "const": "EVENT_CORE_BO_LOGIN_FAIL",
+            "value": 2,
+            "classConst": "Cetera\\Event::EVENT_CORE_BO_LOGIN_FAIL",
+            "title": "Попытка входа в систему",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_login.php:54",
+                "cms/include/action_login.php:59",
+                "cms/include/classes/Cetera/Api/UserController.php:30",
+                "cms/include/classes/Cetera/Api/UserController.php:35"
+            ],
+            "triggeredCount": 4,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_BO_LOGIN_OK",
+            "const": "EVENT_CORE_BO_LOGIN_OK",
+            "value": 1,
+            "classConst": "Cetera\\Event::EVENT_CORE_BO_LOGIN_OK",
+            "title": "Вход в систему",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_login.php:65",
+                "cms/include/classes/Cetera/Api/UserController.php:43"
+            ],
+            "triggeredCount": 2,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_DIR_CREATE",
+            "const": "EVENT_CORE_DIR_CREATE",
+            "value": 4,
+            "classConst": "Cetera\\Event::EVENT_CORE_DIR_CREATE",
+            "title": "Создан раздел",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_catalog.php:43",
+                "cms/include/action_catalog.php:186"
+            ],
+            "triggeredCount": 2,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_DIR_DELETE",
+            "const": "EVENT_CORE_DIR_DELETE",
+            "value": 6,
+            "classConst": "Cetera\\Event::EVENT_CORE_DIR_DELETE",
+            "title": "Удален раздел",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_catalog.php:135"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_DIR_EDIT",
+            "const": "EVENT_CORE_DIR_EDIT",
+            "value": 5,
+            "classConst": "Cetera\\Event::EVENT_CORE_DIR_EDIT",
+            "title": "Изменен раздел",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_catalog.php:110"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_LOG_CLEAR",
+            "const": "EVENT_CORE_LOG_CLEAR",
+            "value": 3,
+            "classConst": "Cetera\\Event::EVENT_CORE_LOG_CLEAR",
+            "title": "Очищен журнал аудита",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_eventlog.php:28"
+            ],
+            "triggeredCount": 1
+        },
+        {
+            "name": "CORE_MATERIAL_AFTER_SAVE",
+            "const": "EVENT_CORE_MATERIAL_AFTER_SAVE",
+            "value": "CORE_MATERIAL_AFTER_SAVE",
+            "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_AFTER_SAVE",
+            "inJournal": false,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:437"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material"
+            ]
+        },
+        {
+            "name": "CORE_MATERIAL_BEFORE_SAVE",
+            "const": "EVENT_CORE_MATERIAL_BEFORE_SAVE",
+            "value": "CORE_MATERIAL_BEFORE_SAVE",
+            "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_BEFORE_SAVE",
+            "inJournal": false,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:328"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material"
+            ]
+        },
+        {
+            "name": "CORE_MATERIAL_COPY",
+            "const": "EVENT_CORE_MATERIAL_COPY",
+            "value": "CORE_MATERIAL_COPY",
+            "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_COPY",
+            "inJournal": false,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:303"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "dst",
+                "src"
+            ]
+        },
+        {
+            "name": "CORE_MATH_CREATE",
+            "const": "EVENT_CORE_MATH_CREATE",
+            "value": 7,
+            "classConst": "Cetera\\Event::EVENT_CORE_MATH_CREATE",
+            "title": "Создан материал",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/action_materials.php:164",
+                "cms/include/classes/Cetera/Material.php:418"
+            ],
+            "triggeredCount": 2,
+            "triggerKeys": [
+                "material",
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_MATH_DELETE",
+            "const": "EVENT_CORE_MATH_DELETE",
+            "value": 9,
+            "classConst": "Cetera\\Event::EVENT_CORE_MATH_DELETE",
+            "title": "Удален материал",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:173"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material",
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_MATH_EDIT",
+            "const": "EVENT_CORE_MATH_EDIT",
+            "value": 8,
+            "classConst": "Cetera\\Event::EVENT_CORE_MATH_EDIT",
+            "title": "Изменен материал",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:423"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material",
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_MATH_PUB",
+            "const": "EVENT_CORE_MATH_PUB",
+            "value": 10,
+            "classConst": "Cetera\\Event::EVENT_CORE_MATH_PUB",
+            "title": "Опубликован материал",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Material.php:428"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material",
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_MATH_UNPUB",
+            "const": "EVENT_CORE_MATH_UNPUB",
+            "value": 11,
+            "classConst": "Cetera\\Event::EVENT_CORE_MATH_UNPUB",
+            "title": "Раcпубликован материал",
+            "inJournal": true
+        },
+        {
+            "name": "CORE_USER_DELETE",
+            "const": "EVENT_CORE_USER_DELETE",
+            "value": "CORE_USER_DELETE",
+            "classConst": "Cetera\\Event::EVENT_CORE_USER_DELETE",
+            "title": "Удален пользователь",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/User.php:449"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "message",
+                "user"
+            ]
+        },
+        {
+            "name": "CORE_USER_PROP",
+            "const": "EVENT_CORE_USER_PROP",
+            "value": 12,
+            "classConst": "Cetera\\Event::EVENT_CORE_USER_PROP",
+            "title": "Изменен пользователь",
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/User.php:542"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "message"
+            ]
+        },
+        {
+            "name": "CORE_USER_RECOVER",
+            "const": "EVENT_CORE_USER_RECOVER",
+            "value": "CORE_USER_RECOVER",
+            "classConst": "Cetera\\Event::EVENT_CORE_USER_RECOVER",
+            "title": "Сброс пароля пользователя",
+            "inJournal": true,
+            "journalParams": {
+                "user.id": "ID пользователя",
+                "user.login": "Логин пользователя",
+                "user.email": "E-mail пользователя",
+                "user.name": "Имя пользователя",
+                "password": "Пароль",
+                "server.fullUrl": "Адрес сайта",
+                "server.name": "Имя сайта"
+            },
+            "triggeredAt": [
+                "cms/include/classes/Cetera/User.php:604"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "password",
+                "server",
+                "user"
+            ]
+        },
+        {
+            "name": "CORE_USER_REGISTER",
+            "const": "EVENT_CORE_USER_REGISTER",
+            "value": "CORE_USER_REGISTER",
+            "classConst": "Cetera\\Event::EVENT_CORE_USER_REGISTER",
+            "title": "Зарегистрирован пользователь",
+            "inJournal": true,
+            "journalParams": {
+                "user.id": "ID пользователя",
+                "user.login": "Логин пользователя",
+                "user.email": "E-mail пользователя",
+                "user.name": "Имя пользователя",
+                "password": "Пароль",
+                "server.fullUrl": "Адрес сайта",
+                "server.name": "Имя сайта"
+            },
+            "triggeredAt": [
+                "cms/include/classes/Cetera/User.php:533"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "password",
+                "server",
+                "user"
+            ]
+        }
+    ]
+}
