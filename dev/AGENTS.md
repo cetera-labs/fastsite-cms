@@ -20,8 +20,8 @@ Docker-окружение, в котором CMS из репозитория с�
 - `bin/install.sh` — проходит мастер `cms/setup.php` запросами его интерфейса.
 - `gen-manifests.php` — справочник CMS для агентов, пишет `manifests/*.json`.
 - `release.sh` — выпуск версии: `VERSION`, раздел в `Changelog.txt`, тег, push.
-- `site/composer.json`, `mysql/`, `phpstan-stubs/`, `phpstan-bootstrap.php` — зависимости сайта
-  и настройки анализатора.
+- `site/composer.json` и `site/AGENTS.md` — что `bin/build.sh` кладёт в корень сайта; `mysql/`,
+  `phpstan-stubs/`, `phpstan-bootstrap.php` — зависимости сайта и настройки анализатора.
 
 ## Что нужно знать при правке
 

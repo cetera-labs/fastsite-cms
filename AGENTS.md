@@ -17,6 +17,7 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 | `cms/twig_templates/` | шаблоны виджетов и страниц ядра | [AGENTS.md](cms/twig_templates/AGENTS.md) |
 | `back-office/` | новый back-office на Ext JS 7, заморожен | [AGENTS.md](back-office/AGENTS.md) |
 | `dev/` | Docker-окружение, команды сборки и релиза | [AGENTS.md](dev/AGENTS.md) |
+| `dev/site/` | шаблон сайта в окружении: `composer.json` и `AGENTS.md` для его корня | [AGENTS.md](dev/site/AGENTS.md) |
 | `tests/` | PHPUnit smoke | [AGENTS.md](tests/AGENTS.md) |
 | `e2e/` | Playwright | [AGENTS.md](e2e/AGENTS.md) |
 | `docs/` | руководство, публикуется GitHub Pages | [AGENTS.md](docs/AGENTS.md) |

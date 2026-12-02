@@ -3,6 +3,7 @@ layout: default
 title: API Fastsite CMS
 nav_order: 8
 parent: Руководство разработчика
+has_children: true
 ---
 
 # API Fastsite CMS
@@ -10,3 +11,8 @@ parent: Руководство разработчика
 Документация по API Fastsite CMS. Содержит набор готовых классов, методов и свойств для использования.
 
 [API Fastsite CMS](https://cms.cetera.ru/doc/api/)
+
+## HTTP-эндпоинты сайта
+
+- [Схема контента сайта]({{site.baseurl}}/docs/developer-guide/api/site-schema.html) — типы материалов,
+  их поля и дерево разделов через `GET /api/structure`.

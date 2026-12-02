@@ -17,6 +17,8 @@ step() { printf '\n== %s\n' "$*"; }
 
 step 'composer install'
 cp "$SRC/dev/site/composer.json" "$SITE/composer.json"
+# правила для ИИ-агентов сайта: шаблон лежит рядом с composer.json, агент читает его в корне сайта
+cp "$SRC/dev/site/AGENTS.md" "$SITE/AGENTS.md"
 # composer.lock сайта не хранится в репозитории: если он разошёлся с composer.json, обновляем
 composer install --no-interaction --no-progress --working-dir="$SITE" \
     || composer update --no-interaction --no-progress --working-dir="$SITE"
