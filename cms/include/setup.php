@@ -159,6 +159,10 @@ elseif ($step == 5) {
                 $str .= '<tr><td class="left">'.$translator->_('Данные').' <b>'.$schm['name'].'</b></td><td>';
                 try {
                     $schema->readDump($key);
+                    // Дамп заполняет types_fields запросами SQL, минуя ObjectDefinition::addField().
+                    // Без пересборки в классах объектов не остаётся полей из дампа, и Doctrine
+                    // падает на первом же обращении к такому объекту.
+                    ObjectDefinition::regenerateClasses();
                     $str .= status(0);
                 } catch (Exception $e) {
                     $res['error'] = TRUE;

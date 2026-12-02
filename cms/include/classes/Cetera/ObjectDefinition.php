@@ -805,6 +805,9 @@ class ObjectDefinition extends Base {
 	}
     
     public static function regenerateClasses() {
+        // getFields() держит поля таблицы в статическом кэше, а генератор пишет класс по ним.
+        // После загрузки дампа SQL в кэше остались поля до дампа, и класс пересобрался бы по ним.
+        self::$fields_def = [];
         $em = Application::getInstance()->getEntityManager();
         $d = $em->getConfiguration()->getMetadataDriverImpl();
         $d->generateClasses();        

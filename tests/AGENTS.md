@@ -23,6 +23,7 @@
 | `ClassLoadTest` | загрузка каждого класса ядра; фатальные ошибки — в дочернем процессе (`bin/load-classes.php`) |
 | `TwigTemplatesTest` | компиляция Twig-шаблонов ядра с тегами и фильтрами CMS |
 | `SchemaTest` | совпадение БД после установки с `cms/.dbschema/core.xml` — как панель «Repair» |
+| `EntityClassesTest` | сгенерированные классы объектов содержат свойство под каждое поле метаданных ORM — иначе Doctrine падает при чтении строк |
 | `HttpTest` | фронт-офис, вход в админку, `data_*.php` с параметрами интерфейса |
 | `ManifestsTest` | совпадение `manifests/*.json` с кодом и содержательность данных |
 | `SiteSchemaTest` | схему контента `Cetera\SiteSchema`: отметки `writable`/`service`/`adminOnly` сверены с `types_fields`, дерево разделов без повторов, `/api/structure*` |
