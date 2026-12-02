@@ -51,12 +51,12 @@ if (isset($_POST['login']))
 	{
         case Result::FAILURE_IDENTITY_NOT_FOUND:
             $res['errors']['login'] = $translator->_('Пользователь не найден');
-            Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$_POST['login'].', Pass: '.$_POST['pass'].', IP: '.$_SERVER['REMOTE_ADDR']]);
+            Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$_POST['login'].', IP: '.$_SERVER['REMOTE_ADDR']]);
             break;
     
         case Result::FAILURE_CREDENTIAL_INVALID:
             $res['errors']['pass'] = $translator->_('Неправильный пароль');
-            Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$_POST['login'].', Pass: '.$_POST['pass'].', IP: '.$_SERVER['REMOTE_ADDR']]);
+            Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$_POST['login'].', IP: '.$_SERVER['REMOTE_ADDR']]);
             break;
     
         case Result::SUCCESS:

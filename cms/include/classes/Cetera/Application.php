@@ -1049,7 +1049,13 @@ class Application {
                     'name' => $translator->_('Контент-редакторы'),
                     'describ' => $translator->_('Имеют доступ к управлению разделами и материалами'),
                     'user_defined' => 0
-                ],                
+                ],
+                GROUP_API => [
+                    'id' => GROUP_API,
+                    'name' => $translator->_('Пользователи API'),
+                    'describ' => $translator->_('Могут получать токен и обращаться к REST API сайта'),
+                    'user_defined' => 0
+                ],
             ];
         }
         return $this->_groups + $this->_user_groups;
@@ -1200,6 +1206,38 @@ class Application {
     }
     
     /**
+     * Отметка источника запроса для журнала аудита
+     * @var string
+     */
+    private $request_source = '';
+
+    /**
+     * Помечает, откуда пришёл запрос.
+     *
+     * Вызывает Cetera\Api\AbstractController: изменения, сделанные через API, должны
+     * отличаться в журнале от сделанных руками в админке.
+     *
+     * @param string $source например "API a1b2c3d4", где последнее — метка токена
+     * @return void
+     * @api
+     */
+    public function setRequestSource($source)
+    {
+        $this->request_source = (string)$source;
+    }
+
+    /**
+     * Источник запроса, установленный setRequestSource()
+     *
+     * @return string
+     * @api
+     */
+    public function getRequestSource()
+    {
+        return $this->request_source;
+    }
+
+    /**
      * Делает запись в журнал аудита
      *      
      * @param int $event_code код события
@@ -1209,6 +1247,12 @@ class Application {
     public function eventLog($event_code, $text = FALSE)
     {
         if (!$this->_connected) return;
+
+        if ($this->request_source !== '') {
+            // по метке токена находят, каким запросом пришло изменение
+            $text = '['.$this->request_source.'] '.(string)$text;
+        }
+
 		$this->getConn()->insert(
 			'event_log',
 			array(

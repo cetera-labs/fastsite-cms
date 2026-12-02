@@ -1,61 +1,207 @@
 <?php
+/**
+ * Fastsite CMS 3
+ *
+ * Чтение объектов сайта через ORM: /api/entity/<объект>[/list][/<id>].
+ *
+ * @package FastsiteCMS
+ **/
+
 namespace Cetera\Api;
 
 use Laminas\View\Model\JsonModel;
 use Cetera\Application;
 use Doctrine\Inflector\InflectorFactory;
 use Laminas\Stdlib\RequestInterface as Request;
-use Laminas\Stdlib\ResponseInterface as Response;  
+use Laminas\Stdlib\ResponseInterface as Response;
 use Cetera\ORM\Paginator;
 
+/**
+ * Отдаёт строки таблицы как список сущностей Doctrine.
+ *
+ * Маршрут задан в cms/fo.php: "/api/entity[/:entity][/:action][/:id]". Все действия
+ * требуют токен пользователя back office, а учётные данные, сеансы и журнал аудита —
+ * токен администратора.
+ *
+ * @package FastsiteCMS
+ */
 class EntityController extends AbstractController
 {
+    /**
+     * Таблицы с учётными данными, сеансами и журналом. Их читают только
+     * администраторы: в этих строках лежат хэши паролей и токены входа в back office.
+     *
+     * @var string[]
+     */
+    protected $adminOnlyEntities = [
+        'users',
+        'users_auth',
+        'users_external',
+        'users_groups',
+        'users_groups_allow_cat',
+        'users_groups_deny_filesystem',
+        'users_groups_membership',
+        'session_data',
+        'vars',
+        'vars_servers',
+        'event_log',
+    ];
+
+    /**
+     * Поля, которых нет в ответе ни для кого: в них хэши паролей. Доступ к таблице
+     * учётных записей и так требует GROUP_ADMIN, но выдавать секретные строки
+     * незачем даже администратору.
+     *
+     * @var string[]
+     */
+    protected $secretFields = ['password'];
+
+    /**
+     * Строк в ответе, если клиент не попросил меньше
+     */
+    private const DEFAULT_ITEMS = 10;
+
+    /**
+     * Больше этого числа строк за раз не отдаём
+     */
+    private const MAX_ITEMS = 1000;
+
     private $inflector;
-    private $repository;
-    private $em;
+
+    /** Класс сущности, к которой обращён запрос */
     private $entity;
 
+    /** Имя объекта из адреса, таким, каким его прислал клиент */
+    private $alias;
+
+    /**
+     * @internal
+     */
     public function dispatch(Request $request, ?Response $response = null)
     {
         $this->inflector = InflectorFactory::create()->build();
-        $this->em = Application::getInstance()->getEntityManager();
-        $this->entity = 'Cetera\Entity\\'.$this->inflector->classify( $this->getEvent()->getRouteMatch()->getParam('entity') );
-        $this->repository = $this->em->getRepository( $this->entity );
-        
+        $this->alias  = (string)$this->getEvent()->getRouteMatch()->getParam('entity');
+        $this->entity = 'Cetera\Entity\\'.$this->inflector->classify( $this->alias );
+
         return parent::dispatch($request, $response);
-    } 
+    }
+
+    /**
+     * Полномочия закрытых действий: доступ в back office, для закрытых таблиц —
+     * ещё и администрирование.
+     *
+     * @return int[]
+     */
+    protected function getRequiredRights(): array
+    {
+        $rights = parent::getRequiredRights();
+
+        if (in_array($this->alias, $this->adminOnlyEntities, true)
+            || str_starts_with($this->alias, 'users_')) {
+            $rights[] = GROUP_ADMIN;
+        }
+
+        return $rights;
+    }
 
     public function defaultAction()
     {
         return $this->listAction();
     }
 
+    /**
+     * Список строк объекта: page и items_per_page берут из запроса.
+     *
+     * @return JsonModel
+     */
     public function listAction()
     {
-        if (!$this->params['page']) {
-            $this->params['page'] = 1;
-        }
-        if (!$this->params['items_per_page']) {
-            $this->params['items_per_page'] = 10;
-        }          
-        
-        $query = $this->em->createQueryBuilder()
-                               ->select('e')
-                               ->from($this->entity, 'e')
-                               ->setFirstResult( $this->params['items_per_page']*($this->params['page']-1) )
-                               ->setMaxResults( $this->params['items_per_page'] );
+        $entity = $this->entityClass();
 
+        $page = (int)($this->params['page'] ?? 1);
+        if ($page < 1) {
+            $page = 1;
+        }
+
+        $items = (int)($this->params['items_per_page'] ?? self::DEFAULT_ITEMS);
+        if ($items < 1) {
+            $items = self::DEFAULT_ITEMS;
+        }
+        if ($items > self::MAX_ITEMS) {
+            $items = self::MAX_ITEMS;
+        }
+
+        $query = Application::getInstance()->getEntityManager()->createQueryBuilder()
+                               ->select('e')
+                               ->from($entity, 'e')
+                               ->setFirstResult( $items*($page-1) )
+                               ->setMaxResults( $items );
 
         $paginator = new Paginator($query);
 
         $res = [
             'success' => true,
-            'total' => count($paginator),           
-            'data' => $paginator->asArray(),
+            'total' => count($paginator),
+            'data' => $this->rows($paginator->asArray()),
         ];
-        
-        return new JsonModel( $res );
-    }     
-    
 
+        return new JsonModel( $res );
+    }
+
+    /**
+     * Готовит строки списка к ответу: разворачивает сущности в массивы и убирает
+     * секретные поля, в том числе во вложенных объектах-связях.
+     *
+     * @param iterable $entities
+     * @return array
+     */
+    private function rows(iterable $entities): array
+    {
+        $rows = json_decode(json_encode($entities, JSON_PARTIAL_OUTPUT_ON_ERROR), true);
+
+        if (!is_array($rows)) {
+            return [];
+        }
+
+        return array_values($this->omitSecrets($rows));
+    }
+
+    /**
+     * @param array $row
+     * @return array
+     */
+    private function omitSecrets(array $row): array
+    {
+        foreach ($row as $key => $value) {
+            if (in_array($key, $this->secretFields, true)) {
+                unset($row[$key]);
+                continue;
+            }
+            if (is_array($value)) {
+                $row[$key] = $this->omitSecrets($value);
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * Класс сущности по имени объекта из адреса.
+     *
+     * Ядро генерирует классы только для таблиц-объектов, поэтому неизвестное имя
+     * даёт 404: без проверки Doctrine бросает исключение, и в ответ уходит стек
+     * вызовов с путями на сервере.
+     *
+     * @return string
+     * @throws \Exception с кодом 404
+     */
+    private function entityClass(): string
+    {
+        if (!class_exists($this->entity)) {
+            $this->getResponse()->setStatusCode(404);
+            throw new \Exception('Объект "'.$this->alias.'" не найден');
+        }
+
+        return $this->entity;
+    }
 }

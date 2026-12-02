@@ -9,7 +9,19 @@ use Cetera\Application;
 
 class UserController extends AbstractController
 {
+    /**
+     * Вход открыт: иначе токен получить нечем.
+     * @var string[]
+     */
+    protected $publicActions = ['default', 'auth'];
 
+    /**
+     * POST /api/user/auth - вход по логину и паролю, возвращает токен сессии back office.
+     *
+     * Для запросов к API этот токен не подходит: API проверяет JWT из /api/getToken.
+     *
+     * @return JsonModel
+     */
     public function authAction()
     {
         if (!$this->checkParams(['login','password'])) {
@@ -27,12 +39,12 @@ class UserController extends AbstractController
         {
             case Result::FAILURE_IDENTITY_NOT_FOUND:
                 $res['error']['message'] = $t->_('Пользователь не найден');
-                Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$this->params['login'].', Pass: '.$this->params['pass'].', IP: '.$_SERVER['REMOTE_ADDR']]);
+                Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$this->params['login'].', IP: '.$this->getIp().', через API']);
                 break;
         
             case Result::FAILURE_CREDENTIAL_INVALID:
                 $res['error']['message'] = $t->_('Неправильный пароль');
-                Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$this->params['login'].', Pass: '.$this->params['pass'].', IP: '.$_SERVER['REMOTE_ADDR']]);
+                Event::trigger(EVENT_CORE_BO_LOGIN_FAIL, ['message' => 'Login: '.$this->params['login'].', IP: '.$this->getIp().', через API']);
                 break;
         
             case Result::SUCCESS:
@@ -40,7 +52,7 @@ class UserController extends AbstractController
                 $id = $result->getIdentity();
                 $res['user_token'] = $id['user_id'].'|'.$id['uniq'];
                 $res['user'] = Application::getInstance()->getUser()->boArray();
-                Event::trigger(EVENT_CORE_BO_LOGIN_OK, ['message' => 'IP: '.$_SERVER['REMOTE_ADDR']]);
+                Event::trigger(EVENT_CORE_BO_LOGIN_OK, ['message' => 'IP: '.$this->getIp().', через API']);
                 break;
         }        
         

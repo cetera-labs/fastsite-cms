@@ -34,6 +34,16 @@ $application->getRouter()->addRoute(\Cetera\ImageTransform::PREFIX,
     ]), 10
 );
 
+$application->getRouter()->addRoute('api_token',
+    \Laminas\Router\Http\Segment::factory([
+        'route' => '/api/getToken',
+        'defaults' => [
+            'controller' => 'Cetera\Api\IndexController',
+            'action'     => 'getToken',
+        ],
+    ]), 20
+);
+
 $application->getRouter()->addRoute('api_entities',
     \Laminas\Router\Http\Segment::factory([
         'route' => '/api/entity[/:entity][/:action][/:id]',

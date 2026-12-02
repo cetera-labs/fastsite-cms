@@ -107,6 +107,7 @@ define('GROUP_EXTERNAL',    -4);  // Пользователи внешние
 define('GROUP_ANONYMOUS',   -5);  // Анонимы
 define('GROUP_LOCAL',       -6);  // Зарегистрированные
 define('GROUP_CONTENT',     -7);  // Контент-редакторы
+define('GROUP_API',         -8);  // Пользователи с доступом к REST API
 
 define('USER_ANONYMOUS',     -5);  // Анонимы
 define('USER_FACEBOOK',      -6);  // Пользователи FB

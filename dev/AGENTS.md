@@ -18,6 +18,8 @@ Docker-окружение, в котором CMS из репозитория с�
 - `bin/build.sh` — собирает `www/cms` из репозитория симлинками, склеивает `css/global.css` и
   `js/vendor.js`, ссылает собранный новый back-office. Повторяет target `dist` из `build.xml`.
 - `bin/install.sh` — проходит мастер `cms/setup.php` запросами его интерфейса.
+- `bin/api-user.php` — готовит сайт к работе с REST API: пишет `api_jwt_key` в `.prefs` и заводит
+  пользователя `agent` (пароль `agent`) в группе API. Запускает `bin/install.sh`.
 - `gen-manifests.php` — справочник CMS для агентов, пишет `manifests/*.json`.
 - `release.sh` — выпуск версии: `VERSION`, раздел в `Changelog.txt`, тег, push.
 - `site/composer.json` и `site/AGENTS.md` — что `bin/build.sh` кладёт в корень сайта; `mysql/`,

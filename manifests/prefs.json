@@ -14,19 +14,63 @@
     "prefs": [
         {
             "key": "api_jwt_key",
-            "documented": false,
+            "documented": true,
+            "description": "Ключ подписи токенов. Обязателен: без него /api/getToken отвечает ошибкой. Длинная случайная строка, например вывод php -r \"echo bin2hex(random_bytes(32));\"",
+            "disabledInFaq": true,
+            "type": "string",
             "readIn": [
-                "cms/include/classes/Cetera/Api/AbstractController.php:115"
+                "cms/include/classes/Cetera/Api/Token.php:65"
             ],
             "readCount": 1
         },
         {
             "key": "api_jwt_lifetime",
-            "documented": false,
+            "documented": true,
+            "description": "Сколько живёт выданный токен, в секундах. По умолчанию 86400 - сутки",
+            "example": "86400",
+            "disabledInFaq": true,
+            "type": "int",
             "readIn": [
-                "cms/include/classes/Cetera/Api/AbstractController.php:123"
+                "cms/include/classes/Cetera/Api/Token.php:80"
             ],
             "readCount": 1
+        },
+        {
+            "key": "api_legacy",
+            "documented": true,
+            "description": "Старый режим cms/api.php: файл отвечает и без токена, как до появления авторизации. Ставят только сайтам, которые уже обращаются к cms/api.php без авторизации",
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/api.php:270"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "api_login_limit",
+            "documented": true,
+            "description": "Попыток получить токен с одного адреса в минуту. По умолчанию 10",
+            "example": "10",
+            "disabledInFaq": true,
+            "type": "int",
+            "readIn": [
+                "cms/include/classes/Cetera/Api/AbstractController.php:361"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "api_rate_limit",
+            "documented": true,
+            "description": "Запросов к API с одного адреса в минуту. 0 или нет настройки - не ограничивать",
+            "example": "300",
+            "disabledInFaq": true,
+            "type": "int",
+            "readIn": [
+                "cms/api.php:261",
+                "cms/include/classes/Cetera/Api/AbstractController.php:355"
+            ],
+            "readCount": 2
         },
         {
             "key": "auth_inactivity_seconds",
@@ -219,7 +263,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:99"
+                "cms/fo.php:109"
             ],
             "readCount": 1
         },
@@ -237,8 +281,8 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:97",
-                "cms/fo.php:101"
+                "cms/fo.php:107",
+                "cms/fo.php:111"
             ],
             "readCount": 2
         },
@@ -249,7 +293,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:109"
+                "cms/fo.php:119"
             ],
             "readCount": 1
         },
@@ -261,7 +305,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:92"
+                "cms/fo.php:102"
             ],
             "readCount": 1
         },
@@ -272,7 +316,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:94"
+                "cms/fo.php:104"
             ],
             "readCount": 1
         },

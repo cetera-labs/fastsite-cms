@@ -16,3 +16,5 @@ has_children: true
 
 - [Схема контента сайта]({{site.baseurl}}/docs/developer-guide/api/site-schema.html) — типы материалов,
   их поля и дерево разделов через `GET /api/structure`.
+- [Авторизация в REST API]({{site.baseurl}}/docs/developer-guide/api/authorization.html) — токен
+  `POST /api/getToken`, группа API, права на разделы, лимит частоты запросов и старый `cms/api.php`.

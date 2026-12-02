@@ -17,10 +17,19 @@ use Laminas\View\Model\JsonModel;
  *
  * Маршруты заданы в cms/fo.php: "/api[/:controller][/:action][/:id]".
  *
+ * Действия открыты без токена: в схеме только структура сайта, ни одного значения
+ * полей. Контент и запись требуют авторизации - см. Cetera\Api\AbstractController.
+ *
  * @package FastsiteCMS
  */
 class StructureController extends AbstractController
 {
+    /**
+     * Схема контента открыта: агент читает её до того, как получит токен.
+     * @var string[]
+     */
+    protected $publicActions = ['default', 'getList', 'types', 'catalogs', 'download'];
+
     /**
      * GET /api/structure - схема целиком.
      *

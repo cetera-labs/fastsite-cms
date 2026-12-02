@@ -174,7 +174,7 @@ EOF
             if ($tableName == 'dir_data') {
                 $builder->createOneToMany('nodes', '\\Cetera\\Entity\\Node')->mappedBy('section')->build();  
             }
-			else {
+			elseif ($this->tables[$tableName]->hasColumn('idcat')) {
 				$builder->createManyToOne('section', '\\Cetera\\Entity\\Section')->addJoinColumn('idcat', 'id', true, false, 'CASCADE', null)->inversedBy('materials')->build();
 			}
             

@@ -74,6 +74,16 @@
             "at": "cms/include/constants.php:107"
         },
         {
+            "const": "GROUP_API",
+            "value": -8,
+            "description": "Пользователи с доступом к REST API",
+            "at": "cms/include/constants.php:110",
+            "checkedIn": [
+                "cms/include/classes/Cetera/Api/AbstractController.php:444"
+            ],
+            "checkedCount": 1
+        },
+        {
             "const": "GROUP_BACKOFFICE",
             "value": -2,
             "description": "Пользователи БО",
@@ -112,31 +122,31 @@
             "const": "PERM_CAT_ADMIN",
             "value": 7,
             "description": "Изменение свойств раздела",
-            "at": "cms/include/constants.php:132"
+            "at": "cms/include/constants.php:133"
         },
         {
             "const": "PERM_CAT_ALL_MAT",
             "value": 6,
             "description": "Работа с материалами других авторов",
-            "at": "cms/include/constants.php:129"
+            "at": "cms/include/constants.php:130"
         },
         {
             "const": "PERM_CAT_MAT_PUB",
             "value": 9,
             "description": "Публикация материалов",
-            "at": "cms/include/constants.php:138"
+            "at": "cms/include/constants.php:139"
         },
         {
             "const": "PERM_CAT_OWN_MAT",
             "value": 5,
             "description": "Работа со своими материалами",
-            "at": "cms/include/constants.php:126"
+            "at": "cms/include/constants.php:127"
         },
         {
             "const": "PERM_CAT_VIEW",
             "value": 8,
             "description": "Возможность видеть раздел",
-            "at": "cms/include/constants.php:135"
+            "at": "cms/include/constants.php:136"
         }
     ],
     "virtualCatalogs": [
@@ -144,13 +154,13 @@
             "const": "CATALOG_VIRTUAL_HIDDEN",
             "value": -1,
             "description": "виртуальный каталог, где хранятся материалы из поля \"Набор материалов\"",
-            "at": "cms/include/constants.php:120"
+            "at": "cms/include/constants.php:121"
         },
         {
             "const": "CATALOG_VIRTUAL_USERS",
             "value": -2,
             "description": "виртуальный каталог, где хранятся пользователи",
-            "at": "cms/include/constants.php:121"
+            "at": "cms/include/constants.php:122"
         }
     ],
     "externalUserTypes": [
@@ -158,41 +168,41 @@
             "const": "USER_ANONYMOUS",
             "value": -5,
             "description": "Анонимы",
-            "at": "cms/include/constants.php:111"
+            "at": "cms/include/constants.php:112"
         },
         {
             "const": "USER_FACEBOOK",
             "value": -6,
             "description": "Пользователи FB",
-            "at": "cms/include/constants.php:112"
+            "at": "cms/include/constants.php:113"
         },
         {
             "const": "USER_GOOGLE",
             "value": -9,
             "description": "Пользователи ggl",
-            "at": "cms/include/constants.php:115"
+            "at": "cms/include/constants.php:116"
         },
         {
             "const": "USER_LJ",
             "value": -11,
-            "at": "cms/include/constants.php:117"
+            "at": "cms/include/constants.php:118"
         },
         {
             "const": "USER_ODNOKLASSNIKI",
             "value": -10,
-            "at": "cms/include/constants.php:116"
+            "at": "cms/include/constants.php:117"
         },
         {
             "const": "USER_TWITTER",
             "value": -7,
             "description": "Пользователи twitter",
-            "at": "cms/include/constants.php:113"
+            "at": "cms/include/constants.php:114"
         },
         {
             "const": "USER_VK",
             "value": -8,
             "description": "Пользователи vk",
-            "at": "cms/include/constants.php:114"
+            "at": "cms/include/constants.php:115"
         }
     ],
     "boMenuSections": [

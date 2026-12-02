@@ -135,6 +135,14 @@ $cats  = $site->catalogs();     // дерево разделов
 
 ## Доступ к эндпоинтам
 
-Схема отдаётся без авторизации: `Cetera\Api\StructureController` не вызывает `checkAuth()`. Контента в выгрузке нет — только структура сайта: названия полей, типы материалов и alias разделов. Если открытая структура нежелательна, закройте `/api/structure*` на веб-сервере или вызовите в контроллере `checkAuth()` из `Cetera\Api\AbstractController`. Токен для такой проверки выдаёт метод `getToken` по логину и паролю, ключ задают настройкой `api_jwt_key` в `.prefs`.
+Схема отдаётся без авторизации: `Cetera\Api\StructureController` перечислил свои действия в
+`$publicActions`. Контента в выгрузке нет — только структура сайта: названия полей, типы материалов и
+alias разделов. Если открытая структура нежелательна, уберите действия из `$publicActions` или
+закройте `/api/structure*` на веб-сервере.
+
+Остальные эндпоинты API (`/api/entity/...`, запись контента, старый `cms/api.php`) требуют токен —
+он описан в следующем разделе, [Авторизация в REST API]({{site.baseurl}}/docs/developer-guide/api/authorization.html).
+Токен выдаёт `POST /api/getToken` по логину и паролю пользователя back office из группы API, ключ
+подписи задают настройкой `api_jwt_key` в `.prefs`.
 
 Смежные разделы: [Поля материалов и редакторы полей]({{site.baseurl}}/docs/developer-guide/inside/fields.html), [Работа с материалами]({{site.baseurl}}/docs/developer-guide/inside/content.html), [Работа с разделами]({{site.baseurl}}/docs/developer-guide/inside/sections.html).

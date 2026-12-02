@@ -46,6 +46,7 @@ PHPUnit 10 (ставится в dev-сайт), конфиг `phpunit.xml.dist`, 
 | `HttpTest` | фронт-офис, вход в админку, стартовую страницу и `data_*.php` админки с параметрами, как их шлёт UI |
 | `ManifestsTest` | совпадение `manifests/*.json` с кодом и содержательность выписанных данных |
 | `SiteSchemaTest` | выгрузку схемы контента (`Cetera\SiteSchema`): поля и отметки доступности сверяются с `types_fields`, `/api/structure*` отвечают JSON |
+| `ApiAuthTest` | ворота авторизации REST API: 401 без токена и с неверным токеном, 403 без полномочий и на закрытой таблице, 429 по частоте, хэши паролей не уходят в ответ, `cms/api.php` с токеном и в режиме `api_legacy` |
 
 ### Проверки в браузере (e2e)
 
@@ -71,7 +72,9 @@ PHPUnit 10 (ставится в dev-сайт), конфиг `phpunit.xml.dist`, 
   `cms/app/**/*.css` и `cms/css/main.css`/`setup.css` (склеиваются в `global.css`) или `composer.json`.
 - Новый back-office берётся из `back-office/build` — после `npm run build:desktop` виден без пересборки сайта.
 - CMS ставится `dev/bin/install.sh`: он проходит мастер `cms/setup.php` теми же запросами, что его UI,
-  без установки темы (сайт с темой по умолчанию).
+  без установки темы (сайт с темой по умолчанию). После мастера `install.sh` всегда запускает
+  `dev/bin/api-user.php`: он пишет `api_jwt_key` в `.prefs` и заводит пользователя `agent` в группе API,
+  чтобы REST API на dev-сайте проверялся сразу.
 - Образы публичные, приватный реестр не нужен: php-fpm собирается из `dev/php/Dockerfile`
   (официальный `php` плюс расширения боевого образа), nginx — официальный образ с конфигом
   `dev/nginx/site.conf`, который повторяет правила ceteracms из boilerplate сайтов.
