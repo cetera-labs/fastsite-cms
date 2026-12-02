@@ -1,0 +1,38 @@
+# Dev-окружение (`dev/`)
+
+Docker-окружение, в котором CMS из репозитория стоит на чистом сайте. Команды запускаются из
+корня репозитория в Git Bash, WSL или Linux: `sh dev/dev.sh <команда>`, `make <команда>` —
+обёртка над теми же командами. Подробности и подводные камни — `dev/README.md`.
+
+## Файлы
+
+- `dev.sh` — команды: `up`, `down`, `reset`, `build`, `install`, `test`, `phpstan`, `manifests`,
+  `e2e`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`, `manifests` и `php` аргументы
+  уходят внутрь контейнера.
+- `docker-compose.yml` — `php` (php-fpm), `nginx`, `db` (MariaDB), `mailcatcher`, `memcached`,
+  `e2e`. Репозиторий подмонтирован в `/var/www/site/vendor/cetera-labs/cetera-cms`.
+- `php/Dockerfile` — образ php-fpm: официальный `php` плюс расширения боевого образа.
+- `nginx/site.conf` — повторяет правила боевого nginx (`common/fpm_ceteracms.conf`): всё, что не
+  находится файлом, уходит во фронт-офис `cms/fo.php`, скрипты плагинов и тем — через
+  `plugin_call.php`.
+- `bin/build.sh` — собирает `www/cms` из репозитория симлинками, склеивает `css/global.css` и
+  `js/vendor.js`, ссылает собранный новый back-office. Повторяет target `dist` из `build.xml`.
+- `bin/install.sh` — проходит мастер `cms/setup.php` запросами его интерфейса.
+- `gen-manifests.php` — справочник CMS для агентов, пишет `manifests/*.json`.
+- `release.sh` — выпуск версии: `VERSION`, раздел в `Changelog.txt`, тег, push.
+- `site/composer.json`, `mysql/`, `phpstan-stubs/`, `phpstan-bootstrap.php` — зависимости сайта
+  и настройки анализатора.
+
+## Что нужно знать при правке
+
+- Сайт живёт в docker-томе `site`, репозиторий — рядом с ним в `vendor`. После `bin/build.sh`
+  правки PHP, JS и Twig видны сразу: `www/cms` — симлинки. Пересобирать (`sh dev/dev.sh build`)
+  нужно только после изменения склеиваемых файлов — `cms/app/**/*.css`, `cms/css/*.css` или
+  `composer.json`.
+- Порты и версия PHP меняются переменными: `DEV_HTTP_PORT` (8090), `DEV_MAIL_PORT` (10081),
+  `DEV_DB_PORT` (53307), `DEV_PHP_VERSION` (`8.4-fpm`).
+- Это же окружение поднимает CI (`.github/workflows/tests.yml`), поэтому команда, которая не
+  работает локально через `dev.sh`, не заработает и в пайплайне.
+- Docker Desktop на Hyper-V при первом монтировании каталога спрашивает разрешение на доступ к
+  файлам. Если `up` висит на старте контейнеров — проверить, нет ли такого окна, иначе
+  перезапустить Docker Desktop.

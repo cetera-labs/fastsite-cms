@@ -53,7 +53,9 @@ PHPUnit 10 (ставится в dev-сайт), конфиг `phpunit.xml.dist`, 
 Покрыто: главная сайта, вход и выход из админки, неверный пароль, открытие каждого раздела навигации старой админки.
 Отчёт с трассами упавших сценариев — `e2e/playwright-report/index.html`, скриншоты разделов — `e2e/test-results/sections/`.
 
-Новый back-office (`/cms/ui.html`) пока не проверяется: в репозитории `back-office/build/ui.html` пустой с 2021 года.
+Новый back-office (`/cms/ui.html`) сценариями не покрыт: страница и её ресурсы
+(`build/cms/ui/desktop/app.js`, `desktop.json`) сайт отдаёт, но поведение интерфейса в браузере
+никто не проверяет.
 
 Другую версию PHP можно проверить так: `DEV_PHP_VERSION=8.2-fpm sh dev/dev.sh reset && sh dev/dev.sh test`.
 

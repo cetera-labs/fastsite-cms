@@ -1,0 +1,40 @@
+# PHP-ядро CMS (`Cetera\`)
+
+Пространство имён `Cetera\` подключается PSR-0 из `composer.json` пакета
+(`"Cetera\\": "cms/include/classes/"`), поэтому новый класс кладётся сюда по имени пространства
+без дополнительной регистрации.
+
+## Где что искать
+
+- `Application.php` (~2150 строк) — синглтон: БД (Doctrine DBAL и ORM), сессия,
+  аутентификация (`laminas-authentication`), роутер (`laminas-router`), переводчик, кэш,
+  плагины, виджеты, текущий сервер/раздел/пользователь. В конструкторе вешает
+  `set_exception_handler()` — потому CLI-скрипты вызывают `restore_exception_handler()`.
+- Модель: `Server.php` → `Catalog.php` / `Section.php` (дерево nested set в `CDBTree.php`,
+  таблица `dir_structure`) → `Material.php`. Материал — `DynamicFieldsObject`, поля заданы
+  типами материалов (`ObjectDefinition.php`, `ObjectField.php`).
+- Выборки: `Iterator/` — `Base`, `DbObject`, `Material`, `User`, `Chain`, `Linkset*`,
+  `DynamicObject*`; каталоги — в `Iterator/Catalog/` (`Catalog`, `Children`, `Path`).
+  Так читают списки: `$catalog->getMaterials(...)`, `User::find()`.
+- Виджеты: `Widget/` — по каталогу на виджет; `Widget/Widget.php` — база, `Widget/Templateable.php` —
+  шаблоны. Реестр ядра — `Application::initWidgets()`, добавление плагина — `registerWidget()`,
+  получение — `getWidget($name, $params)`.
+- События: `Event.php` (дубли констант `EVENT_*` из `../../constants.php`), `attach()` / `trigger()`.
+- Пользователи: `User.php` и `User/` (внешние типы и адаптеры `UserAuthAdapter`, `ExternalUserAuthAdapter`).
+- REST API: `Api/AbstractController.php` (JWT по `api_jwt_key`) и контроллеры `Entity`, `Index`,
+  `Structure`, `User`. Маршруты задаёт `cms/fo.php`.
+- прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
+  `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
+- Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`,
+  `Exception/HTTP.php`. Обработчик — `Application::exception_handler()`.
+
+## Правила
+
+- Пути — только из констант (`DOCROOT`, `WWWROOT`, `CMSROOT`, `CMS_DIR`, `THEME_DIR`), не строками.
+- Права проверяют `User::hasRight()`, `allowBackOffice()`, `allowAdmin()`, `allowCat()`,
+  `Section::allowAccess()`; список правил — `manifests/rights.json`.
+- Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`.
+- Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'`
+  и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
+- Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.
+- Строки интерфейса — на русском через `$translator->_('...')`, комментарии тоже.
