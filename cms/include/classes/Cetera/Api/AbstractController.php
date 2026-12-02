@@ -62,6 +62,17 @@ class AbstractController extends AbstractRestfulController
     private const LOGIN_LIMIT = 10;
 
     /**
+     * Ошибки ядра, которые означают отвергнутые значения, а не сбой сайта.
+     * Их сохраняют в журнал как есть, поэтому в ответе остаётся только текст.
+     *
+     * @var int[]
+     */
+    private const REJECTED_CODES = [
+        \Cetera\Exception\CMS::INVALID_PARAMS,
+        \Cetera\Exception\CMS::MATERIALS_LIMIT,
+    ];
+
+    /**
      * Параметры запроса: строка запроса и тело
      * @var array
      */
@@ -289,19 +300,53 @@ class AbstractController extends AbstractRestfulController
      * (таблица users_groups_allow_cat), поэтому круг разделов агента ограничен уже
      * на уровне hasRight()/allowCat() и не зависит от того, откуда пришёл запрос.
      *
-     * @param int $permission PERM_CAT_* разрешение
+     * @param int|int[] $permission PERM_CAT_* разрешение; для списка достаточно одного
      * @param int|\Cetera\Catalog $catalog раздел или его id
      * @return \Cetera\User
      * @throws \Exception с кодом 403, если разрешения нет
      */
     protected function checkCatalogRight($permission, $catalog)
     {
-        if (!$this->user || !$this->user->allowCat($permission, $catalog)) {
-            $this->getResponse()->setStatusCode(403);
-            throw new \Exception('Нет прав на раздел');
+        foreach ((array)$permission as $one) {
+            if ($this->user && $this->user->allowCat($one, $catalog)) {
+                return $this->user;
+            }
         }
 
-        return $this->user;
+        $this->getResponse()->setStatusCode(403);
+        throw new \Exception('Нет прав на раздел');
+    }
+
+    /**
+     * Просит ли клиент показать изменения, не записывая их.
+     *
+     * @return bool
+     */
+    protected function isDryRun(): bool
+    {
+        $value = $this->params['dry_run'] ?? false;
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
+    }
+
+    /**
+     * Ответ о значениях, которые не прошли проверку по схеме поля.
+     *
+     * Код 422 и карта поле => сообщение: агент правит одно поле и повторяет запрос,
+     * вместо того чтобы разбирать текст исключения.
+     *
+     * @param array<string,string> $errors
+     * @return JsonModel
+     */
+    protected function invalidFields(array $errors)
+    {
+        $this->getResponse()->setStatusCode(422);
+
+        return new JsonModel([
+            'success' => false,
+            'errors'  => $errors,
+            'error'   => ['message' => 'Значения полей не прошли проверку'],
+        ]);
     }
 
     /**
@@ -468,11 +513,44 @@ class AbstractController extends AbstractRestfulController
      * Ответ об ошибке в формате JSON. Код ответа остаётся тем, что установил
      * проверяющий код: 401, 403, 429; 500 ставят, если код ещё не установлен.
      *
+     * Ошибку поля, которую ядро бросает при сохранении, отдаём как 422 с картой
+     * ошибок: материал с занятым alias - обычная ситуация для агента, а не сбой сайта.
+     * Как и отсутствующий объект: по NotFound получается 404.
+     *
      * @param \Exception $exception
      * @return JsonModel
      */
     public function serverErrorAction($exception)
     {
+        if ($exception instanceof \Cetera\Exception\Form && $exception->field) {
+            $this->getResponse()->setStatusCode(422);
+
+            return new JsonModel([
+                'success' => false,
+                'errors' => [$exception->field => $exception->getMessage()],
+                'error' => ['message' => $exception->getMessage()],
+            ]);
+        }
+
+        if ($exception instanceof NotFound) {
+            $this->getResponse()->setStatusCode(404);
+
+            return new JsonModel([
+                'success' => false,
+                'error' => ['message' => $exception->getMessage()],
+            ]);
+        }
+
+        if ($exception instanceof \Cetera\Exception\CMS
+            && in_array($exception->getCode(), self::REJECTED_CODES, true)) {
+            $this->getResponse()->setStatusCode(422);
+
+            return new JsonModel([
+                'success' => false,
+                'error' => ['message' => $exception->getMessage()],
+            ]);
+        }
+
         $code = $this->getResponse()->getStatusCode();
         if ($code < 300 || $code >= 500) {
             $this->getResponse()->setStatusCode(500);

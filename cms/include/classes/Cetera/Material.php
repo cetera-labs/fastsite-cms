@@ -72,7 +72,11 @@ class Material extends DynamicFieldsObject implements SiteItem {
 
 			$fields['publish'] = (int)$fields['type'] & MATH_PUBLISHED ? true : false;
 			$fields['show_future'] = (int)$fields['type'] & MATH_SHOW_FUTURE ? true : false;
-			
+
+			// save() восстанавливает биты из raw_fields и сам ставит MATH_PUBLISHED по свойству
+			// published. Без них любая правка записывала бы материал как черновик и теряла MATH_ADDED
+			$this->raw_fields['type'] = (int)$fields['type'];
+
 			unset($fields['type']);
 		}
 
@@ -326,6 +330,10 @@ class Material extends DynamicFieldsObject implements SiteItem {
 			throw new \Exception('No objectDefinition is set for the material');
 		}
 		Event::trigger(EVENT_CORE_MATERIAL_BEFORE_SAVE, ['material' => $this]);
+
+		// номер новой строки появляется до рассылки событий, и по $this->id не понять,
+		// создали материал или правили его: иначе создание отвечает событием правки
+		$isNew = !$this->id;
 		       
 		$type = isset($this->raw_fields['type'])?$this->raw_fields['type']:0;
 
@@ -414,7 +422,7 @@ class Material extends DynamicFieldsObject implements SiteItem {
         
         if ($this->idcat > 0) {
             $application = Application::getInstance();
-            if (!$this->id) {
+            if ($isNew) {
                 Event::trigger(EVENT_CORE_MATH_CREATE, [
 					'message'  => $this->getBoUrl(),
 					'material' => $this

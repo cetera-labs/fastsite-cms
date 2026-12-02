@@ -22,8 +22,14 @@
 - События: `Event.php` (дубли констант `EVENT_*` из `../../constants.php`), `attach()` / `trigger()`.
 - Пользователи: `User.php` и `User/` (внешние типы и адаптеры `UserAuthAdapter`, `ExternalUserAuthAdapter`).
 - REST API: `Api/AbstractController.php` (JWT по `api_jwt_key`) и контроллеры `Entity`, `Index`,
-  `Structure`, `User`. Маршруты задаёт `cms/fo.php`. Действия закрыты: публичное только то, что
-  контроллер объявил в `$publicActions`; токен выдают пользователю BO из группы `GROUP_API`.
+  `Structure`, `User`, `Catalog`, `Material`; помощники `Api/Content.php`, `Api/Token.php`,
+  `Api/RateLimiter.php`, `Api/NotFound.php`. Маршруты задаёт `cms/fo.php`. Действия закрыты: публичное
+  только то, что контроллер объявил в `$publicActions`; токен выдают пользователю BO из группы
+  `GROUP_API`.
+- Запись контента: `Api/CatalogController.php` и `Api/MaterialController.php` меняют разделы и
+  материалы штатными классами (`Section::createChild()/move()/shift()`, `Material::save()`), запросов
+  в БД нет. Значения проверяет `Api/Content.php` по схеме `SiteSchema`; `dry_run=1` отвечает
+  изменением без записи, а запись обязана пройти события ядра и права `User::allowCat()`.
 - Схема контента сайта: `SiteSchema.php` собирает типы материалов, их поля и дерево разделов —
   `GET /api/structure` (`/types`, `/catalogs`, `/download`). Служебные поля ядра и поля админки
   помечены `service` / `adminOnly` и `writable=false`: писать их нельзя.

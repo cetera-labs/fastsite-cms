@@ -27,6 +27,7 @@
 | `ManifestsTest` | совпадение `manifests/*.json` с кодом и содержательность данных |
 | `SiteSchemaTest` | схему контента `Cetera\SiteSchema`: отметки `writable`/`service`/`adminOnly` сверены с `types_fields`, дерево разделов без повторов, `/api/structure*` |
 | `ApiAuthTest` | ворота авторизации REST API: 401 без токена, 403 без полномочий, 429 по частоте, токен агента, закрытые хэши паролей, `api_legacy` для `cms/api.php` |
+| `ApiWriteTest` | запись контента через REST API: разделы и материалы штатными классами, `422` с картой ошибок по полям, `dry_run` не пишет ни строки, черновик виден по `preview_url`, в журнале запись помечена `[API ...]` |
 | `AgentsDocsTest` | индекс `AGENTS.md`: ссылки карты ведут на существующие файлы, все файлы в карте, тексты короткие |
 | `ImageFormatsTest`, `MenuHiddenTest`, `SessionGcTest`, `WidgetErrorTest` | проверки по конкретным местам ядра |
 

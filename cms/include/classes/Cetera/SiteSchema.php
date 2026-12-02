@@ -198,6 +198,30 @@ class SiteSchema
         return $this->childrenOf(Section::getRoot(), [], 0);
     }
 
+    /**
+     * Поля типа материалов так, как их видит форма редактирования в разделе.
+     *
+     * Ими же проверяет запись Cetera\Api\Content: что схема объявила writable,
+     * то запрос на сохранение и принимает, остальные значения отвергает с сообщением.
+     *
+     * @param ObjectDefinition $od тип материалов
+     * @param int|Section|null $catalog раздел, чья видимость полей учитывается
+     * @return array
+     */
+    public function fieldsFor(ObjectDefinition $od, $catalog = null): array
+    {
+        $dir = null;
+        if ($catalog instanceof Section) {
+            $dir = $catalog;
+        } elseif ((int)$catalog > 0) {
+            $dir = Section::getById((int)$catalog);
+        }
+
+        $adminOnly = in_array((string)$od->alias, self::ADMIN_TYPES, true);
+
+        return $this->fields($od, $adminOnly, $dir);
+    }
+
     // ----------------------------------------------------------------- сайт
 
     private function site(): array
@@ -286,10 +310,10 @@ class SiteSchema
         return '\\' . Material::class;
     }
 
-    private function fields(ObjectDefinition $od, bool $adminOnly): array
+    private function fields(ObjectDefinition $od, bool $adminOnly, $catalog = null): array
     {
         $items = [];
-        foreach ($od->getFields() as $field) {
+        foreach ($od->getFields($catalog) as $field) {
             $items[] = $this->field($field, $adminOnly);
         }
         return $items;

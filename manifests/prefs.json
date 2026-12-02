@@ -55,7 +55,7 @@
             "disabledInFaq": true,
             "type": "int",
             "readIn": [
-                "cms/include/classes/Cetera/Api/AbstractController.php:361"
+                "cms/include/classes/Cetera/Api/AbstractController.php:406"
             ],
             "readCount": 1
         },
@@ -68,7 +68,7 @@
             "type": "int",
             "readIn": [
                 "cms/api.php:261",
-                "cms/include/classes/Cetera/Api/AbstractController.php:355"
+                "cms/include/classes/Cetera/Api/AbstractController.php:400"
             ],
             "readCount": 2
         },

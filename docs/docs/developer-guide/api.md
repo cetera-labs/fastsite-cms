@@ -18,3 +18,5 @@ has_children: true
   их поля и дерево разделов через `GET /api/structure`.
 - [Авторизация в REST API]({{site.baseurl}}/docs/developer-guide/api/authorization.html) — токен
   `POST /api/getToken`, группа API, права на разделы, лимит частоты запросов и старый `cms/api.php`.
+- [Запись контента через REST API]({{site.baseurl}}/docs/developer-guide/api/content-write.html) — создание,
+  правка, перемещение и публикация материалов и разделов, отчёт `dry_run` без записи.

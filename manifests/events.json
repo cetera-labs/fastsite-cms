@@ -29,7 +29,7 @@
             "triggeredAt": [
                 "cms/include/action_login.php:54",
                 "cms/include/action_login.php:59",
-                "cms/include/classes/Cetera/Api/AbstractController.php:437",
+                "cms/include/classes/Cetera/Api/AbstractController.php:482",
                 "cms/include/classes/Cetera/Api/UserController.php:42",
                 "cms/include/classes/Cetera/Api/UserController.php:47"
             ],
@@ -47,7 +47,7 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_login.php:65",
-                "cms/include/classes/Cetera/Api/AbstractController.php:453",
+                "cms/include/classes/Cetera/Api/AbstractController.php:498",
                 "cms/include/classes/Cetera/Api/UserController.php:55"
             ],
             "triggeredCount": 3,
@@ -64,9 +64,11 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_catalog.php:43",
-                "cms/include/action_catalog.php:186"
+                "cms/include/action_catalog.php:186",
+                "cms/include/classes/Cetera/Api/CatalogController.php:237",
+                "cms/include/classes/Cetera/Api/CatalogController.php:487"
             ],
-            "triggeredCount": 2,
+            "triggeredCount": 4,
             "triggerKeys": [
                 "message"
             ]
@@ -79,9 +81,10 @@
             "title": "Удален раздел",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/action_catalog.php:135"
+                "cms/include/action_catalog.php:135",
+                "cms/include/classes/Cetera/Api/CatalogController.php:519"
             ],
-            "triggeredCount": 1,
+            "triggeredCount": 2,
             "triggerKeys": [
                 "message"
             ]
@@ -94,9 +97,11 @@
             "title": "Изменен раздел",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/action_catalog.php:110"
+                "cms/include/action_catalog.php:110",
+                "cms/include/classes/Cetera/Api/CatalogController.php:349",
+                "cms/include/classes/Cetera/Api/CatalogController.php:621"
             ],
-            "triggeredCount": 1,
+            "triggeredCount": 3,
             "triggerKeys": [
                 "message"
             ]
@@ -120,7 +125,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_AFTER_SAVE",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:437"
+                "cms/include/classes/Cetera/Material.php:445"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -134,7 +139,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_BEFORE_SAVE",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:328"
+                "cms/include/classes/Cetera/Material.php:332"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -148,7 +153,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_COPY",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:303"
+                "cms/include/classes/Cetera/Material.php:307"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -165,9 +170,10 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_materials.php:164",
-                "cms/include/classes/Cetera/Material.php:418"
+                "cms/include/classes/Cetera/Api/MaterialController.php:322",
+                "cms/include/classes/Cetera/Material.php:426"
             ],
-            "triggeredCount": 2,
+            "triggeredCount": 3,
             "triggerKeys": [
                 "material",
                 "message"
@@ -181,7 +187,7 @@
             "title": "Удален материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:173"
+                "cms/include/classes/Cetera/Material.php:177"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -197,7 +203,7 @@
             "title": "Изменен материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:423"
+                "cms/include/classes/Cetera/Material.php:431"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -213,7 +219,7 @@
             "title": "Опубликован материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:428"
+                "cms/include/classes/Cetera/Material.php:436"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -227,7 +233,15 @@
             "value": 11,
             "classConst": "Cetera\\Event::EVENT_CORE_MATH_UNPUB",
             "title": "Раcпубликован материал",
-            "inJournal": true
+            "inJournal": true,
+            "triggeredAt": [
+                "cms/include/classes/Cetera/Api/MaterialController.php:822"
+            ],
+            "triggeredCount": 1,
+            "triggerKeys": [
+                "material",
+                "message"
+            ]
         },
         {
             "name": "CORE_USER_DELETE",
