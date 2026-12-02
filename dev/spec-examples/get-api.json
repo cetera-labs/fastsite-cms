@@ -1,0 +1,13 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api",
+        "auth": false
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "response": true
+        }
+    }
+}

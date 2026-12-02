@@ -3,6 +3,8 @@
 Makefile text eol=lf
 # Манифесты сверяет с кодом ManifestsTest, поэтому в рабочем каталоге они всегда с LF
 manifests/*.json text eol=lf
+# Описание API сверяет с генерацией ApiSpecTest, и сайт отдаёт его как файл
+openapi.yaml text eol=lf
 # Окружение для разработки не нужно на сайтах, которые ставят CMS через composer
 /dev export-ignore
 /Makefile export-ignore

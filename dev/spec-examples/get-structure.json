@@ -1,0 +1,120 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/structure",
+        "auth": false
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "about": "Схема контента сайта: типы материалов, их поля и дерево разделов. Описывает структуру, а не сами материалы.",
+            "generatedBy": "Cetera\\SiteSchema::get() или GET /api/structure",
+            "sources": {
+                "типы материалов": "Cetera\\ObjectDefinition::enum()",
+                "поля": "Cetera\\ObjectDefinition::getFields() и Cetera\\ObjectField",
+                "редакторы полей": "cms/include/field_editors.php",
+                "дерево разделов": "Cetera\\Section::getRoot() и Cetera\\Iterator\\Catalog\\Children",
+                "серверы": "Cetera\\Server::enum()"
+            },
+            "howToRead": {
+                "materialTypes": "все типы материалов сайта. Поля в них идут в том же порядке, что и в форме редактирования.",
+                "catalogs": "дерево разделов от корня. В разделе тип материалов указан как materialType.",
+                "writable": "пишите только поля с writable=true. Остальные ядро заполняет само или не показывает в форме.",
+                "service": "поле ведёт ядро: дата создания, дата изменения, тип публикации, раздел, автор.",
+                "adminOnly": "поле доступно только администратору: cms/include/action_users.php требует allowAdmin().",
+                "system": "поле создано ядром (fixed=1), переименовывать и удалять его нельзя.",
+                "storage": "column - значение лежит в колонке таблицы типа; link_table - связи в отдельной таблице linkTable.",
+                "link": "у поля-ссылки: targetType - на какой тип материалов оно ссылается, targetCatalog - раздел-цель, linkTable - таблица связей.",
+                "input": "в каком виде передавать значение в запросе на сохранение.",
+                "options": "варианты поля \"Выбор\": писать можно только значение из них.",
+                "editor": "редактор поля из cms/include/field_editors.php - тем же виджетом поле правят в админке.",
+                "fieldOverrides": "видимость поля, заданная для конкретного раздела, если раздел не наследует её от родителя."
+            },
+            "site": {
+                "cmsVersion": "3.81.3",
+                "generated": "2026-01-15T10:20:30+00:00",
+                "servers": [
+                    {
+                        "id": 2,
+                        "alias": "default",
+                        "name": "default",
+                        "default": true,
+                        "templateDir": "themes/default"
+                    }
+                ]
+            },
+            "materialTypes": [
+                {
+                    "id": 2,
+                    "alias": "materials",
+                    "table": "materials",
+                    "title": "Материалы",
+                    "system": true,
+                    "class": "\\Cetera\\Material",
+                    "usedInCatalogs": [
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "title": "Сортировка",
+                            "kind": "integer",
+                            "typeId": 3,
+                            "sort": 1,
+                            "storage": "column",
+                            "input": "int",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "editor": "editor_integer_default",
+                            "default": 100
+                        },
+                        {
+                            "name": "name",
+                            "title": "Заголовок",
+                            "kind": "text",
+                            "typeId": 1,
+                            "sort": 2,
+                            "storage": "column",
+                            "input": "string",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "editor": "editor_text_default",
+                            "maxLength": 1024
+                        },
+                        {
+                            "name": "alias",
+                            "title": "Alias",
+                            "kind": "text",
+                            "typeId": 1,
+                            "sort": 3,
+                            "storage": "column",
+                            "input": "string",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "required": true,
+                            "editor": "editor_text_default",
+                            "maxLength": 255
+                        }
+                    ]
+                }
+            ],
+            "catalogs": [
+                {
+                    "id": 2,
+                    "alias": "default",
+                    "name": "default",
+                    "url": "/",
+                    "level": 0,
+                    "materialType": "materials",
+                    "effectiveTemplate": "default.php",
+                    "server": true,
+                    "inheritsFields": true,
+                    "children": []
+                }
+            ]
+        }
+    }
+}

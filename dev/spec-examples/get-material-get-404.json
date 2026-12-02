@@ -1,0 +1,19 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/material/get",
+        "auth": true,
+        "query": {
+            "id": 7
+        }
+    },
+    "response": {
+        "status": 404,
+        "body": {
+            "success": false,
+            "error": {
+                "message": "Материал с id=999999999 не найден"
+            }
+        }
+    }
+}

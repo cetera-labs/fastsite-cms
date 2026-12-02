@@ -150,7 +150,7 @@ class EntityController extends AbstractController
 
     /**
      * Готовит строки списка к ответу: разворачивает сущности в массивы и убирает
-     * секретные поля, в том числе во вложенных объектах-связях.
+     * секретные поля, служебные ключи Doctrine и объект даты.
      *
      * @param iterable $entities
      * @return array
@@ -163,26 +163,46 @@ class EntityController extends AbstractController
             return [];
         }
 
-        return array_values($this->omitSecrets($rows));
+        return array_values($this->clean($rows));
     }
 
     /**
+     * Убирает из строки то, чего в таблице нет: пароли, ключи Proxy Doctrine и
+     * карту полей DateTime, в которую её превращает json_encode.
+     *
      * @param array $row
-     * @return array
+     * @return array|string
      */
-    private function omitSecrets(array $row): array
+    private function clean(array $row): array|string
     {
+        if (self::isDateTime($row)) {
+            // остальные адреса API отдаёт дату до секунд, и здесь та же форма
+            return (string)preg_replace('~\.\d+$~', '', $row['date']);
+        }
+
         foreach ($row as $key => $value) {
-            if (in_array($key, $this->secretFields, true)) {
+            // __initializer__ и __cloner__ служат ORM, полями таблицы они не бывают
+            if (in_array($key, $this->secretFields, true) || str_starts_with((string)$key, '__')) {
                 unset($row[$key]);
                 continue;
             }
             if (is_array($value)) {
-                $row[$key] = $this->omitSecrets($value);
+                $row[$key] = $this->clean($value);
             }
         }
 
         return $row;
+    }
+
+    /**
+     * json_encode объекта DateTime: три поля date, timezone_type и timezone.
+     *
+     * @param array $value
+     * @return bool
+     */
+    private static function isDateTime(array $value): bool
+    {
+        return count($value) === 3 && isset($value['date'], $value['timezone_type'], $value['timezone']);
     }
 
     /**

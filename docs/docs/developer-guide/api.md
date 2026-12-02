@@ -20,3 +20,5 @@ has_children: true
   `POST /api/getToken`, группа API, права на разделы, лимит частоты запросов и старый `cms/api.php`.
 - [Запись контента через REST API]({{site.baseurl}}/docs/developer-guide/api/content-write.html) — создание,
   правка, перемещение и публикация материалов и разделов, отчёт `dry_run` без записи.
+- [Описание API в формате OpenAPI]({{site.baseurl}}/docs/developer-guide/api/openapi.html) — машиночитаемое
+  описание всех эндпоинтов (`openapi.yaml`), которое сайт отдаёт по `GET /api/spec`.

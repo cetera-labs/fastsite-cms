@@ -1,0 +1,84 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/material/create",
+        "auth": true,
+        "body": {
+            "catalog": 4,
+            "name": "Материал без записи",
+            "alias": "spec-dry-mat",
+            "dry_run": 1
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "dry_run": true,
+            "catalog": {
+                "id": 4,
+                "alias": "spec-news",
+                "name": "Новости",
+                "url": "/spec-news/",
+                "full_url": "http://localhost:8090/spec-news/",
+                "tree_path": "/root/item-3-1/item-2-2/item-4-3",
+                "material_type": "materials",
+                "preview_url": "http://localhost:8090/_preview_/spec-news/",
+                "parent": {
+                    "id": 2,
+                    "alias": "default",
+                    "name": "default",
+                    "url": "/",
+                    "full_url": "http://localhost:8090/",
+                    "tree_path": "/root/item-3-1/item-2-2",
+                    "material_type": "materials",
+                    "preview_url": "http://localhost:8090/_preview_/",
+                    "parent": {
+                        "id": 0,
+                        "alias": "",
+                        "name": "root",
+                        "url": "/",
+                        "full_url": "http://",
+                        "tree_path": "/root",
+                        "material_type": null,
+                        "preview_url": null,
+                        "parent": null
+                    }
+                }
+            },
+            "changes": [
+                {
+                    "field": "name",
+                    "title": "Заголовок",
+                    "from": null,
+                    "to": "Материал без записи"
+                },
+                {
+                    "field": "alias",
+                    "title": "Alias",
+                    "from": null,
+                    "to": "spec-dry-mat"
+                },
+                {
+                    "field": "catalog_id",
+                    "title": "Раздел",
+                    "from": null,
+                    "to": 4
+                },
+                {
+                    "field": "publish",
+                    "title": "Публикация",
+                    "from": "черновик",
+                    "to": "опубликован"
+                },
+                {
+                    "field": "autor",
+                    "title": "Автор",
+                    "from": null,
+                    "to": 1
+                }
+            ],
+            "message": "Материал создан не будет: в запросе dry_run"
+        }
+    }
+}

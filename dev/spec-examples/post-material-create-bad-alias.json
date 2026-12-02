@@ -1,0 +1,24 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/material/create",
+        "auth": true,
+        "body": {
+            "catalog": 4,
+            "name": "Плохой alias",
+            "alias": "плохой alias"
+        }
+    },
+    "response": {
+        "status": 422,
+        "body": {
+            "success": false,
+            "errors": {
+                "alias": "Alias может содержать латинские буквы, цифры, дефис, подчёркивание и точку"
+            },
+            "error": {
+                "message": "Значения полей не прошли проверку"
+            }
+        }
+    }
+}

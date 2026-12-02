@@ -1,0 +1,16 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/entity/users",
+        "auth": true
+    },
+    "response": {
+        "status": 403,
+        "body": {
+            "success": false,
+            "error": {
+                "message": "Недостаточно полномочий"
+            }
+        }
+    }
+}

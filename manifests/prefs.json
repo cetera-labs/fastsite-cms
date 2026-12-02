@@ -263,7 +263,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:109"
+                "cms/fo.php:120"
             ],
             "readCount": 1
         },
@@ -281,8 +281,8 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:107",
-                "cms/fo.php:111"
+                "cms/fo.php:118",
+                "cms/fo.php:122"
             ],
             "readCount": 2
         },
@@ -293,7 +293,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:119"
+                "cms/fo.php:130"
             ],
             "readCount": 1
         },
@@ -305,7 +305,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:102"
+                "cms/fo.php:113"
             ],
             "readCount": 1
         },
@@ -316,7 +316,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:104"
+                "cms/fo.php:115"
             ],
             "readCount": 1
         },

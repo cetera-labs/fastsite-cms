@@ -15,6 +15,7 @@ https://hub.docker.com/r/ceteralabs/cetera-cms/
 * Developers Guide — https://cetera-labs.github.io/fastsite-cms/docs/developer-guide
 * Install Guide and requirements — https://cetera-labs.github.io/fastsite-cms/docs/fastsite-cms-admin-guide.html
 * API — https://cms.cetera.ru/doc/api/
+* REST API — OpenAPI 3.1 description is served by the site itself at `GET /api/spec`
 * Free e-Commerce check-list — https://ceteralabs.com/ecommerce/check-list/
 ## Support
 * Email — support@fastsite.ru

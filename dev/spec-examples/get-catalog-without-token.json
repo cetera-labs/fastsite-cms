@@ -1,0 +1,16 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/catalog",
+        "auth": false
+    },
+    "response": {
+        "status": 401,
+        "body": {
+            "success": false,
+            "error": {
+                "message": "Ошибка авторизации: не передан токен"
+            }
+        }
+    }
+}

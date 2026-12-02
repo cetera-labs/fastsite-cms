@@ -1,0 +1,27 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/user/auth",
+        "auth": false,
+        "body": {
+            "login": "agent",
+            "password": "agent"
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "user_token": "2|0123456789abcdef0123456789abcdef",
+            "user": {
+                "id": 1,
+                "name": "AI agent",
+                "permissions": {
+                    "admin": false,
+                    "adminRootCat": true,
+                    "backOffice": true
+                }
+            }
+        }
+    }
+}

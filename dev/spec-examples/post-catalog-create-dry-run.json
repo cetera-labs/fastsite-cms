@@ -1,0 +1,61 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/catalog/create",
+        "auth": true,
+        "body": {
+            "parent": 4,
+            "name": "Раздел без записи",
+            "alias": "spec-draft",
+            "typ": "materials",
+            "dry_run": 1
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "dry_run": true,
+            "parent": {
+                "id": 4,
+                "alias": "spec-news",
+                "name": "Новости",
+                "url": "/spec-news/",
+                "full_url": "http://localhost:8090/spec-news/",
+                "tree_path": "/root/item-3-1/item-2-2/item-4-3",
+                "material_type": "materials",
+                "preview_url": "http://localhost:8090/_preview_/spec-news/",
+                "parent": {
+                    "id": 2,
+                    "alias": "default",
+                    "name": "default",
+                    "url": "/",
+                    "full_url": "http://localhost:8090/",
+                    "tree_path": "/root/item-3-1/item-2-2",
+                    "material_type": "materials",
+                    "preview_url": "http://localhost:8090/_preview_/",
+                    "parent": {
+                        "id": 0,
+                        "alias": "",
+                        "name": "root",
+                        "url": "/",
+                        "full_url": "http://",
+                        "tree_path": "/root",
+                        "material_type": null,
+                        "preview_url": null,
+                        "parent": null
+                    }
+                }
+            },
+            "will_create": {
+                "name": "Раздел без записи",
+                "alias": "spec-draft",
+                "typ": 1,
+                "link": 0,
+                "autoalias": 0,
+                "server": 0
+            },
+            "message": "Раздел создан не будет: в запросе dry_run"
+        }
+    }
+}

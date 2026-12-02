@@ -1,0 +1,52 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/entity/materials",
+        "auth": true,
+        "query": {
+            "items_per_page": 1
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "total": 2,
+            "data": [
+                {
+                    "id": 10,
+                    "tag": 1,
+                    "idcat": {
+                        "id": 4,
+                        "preview": null
+                    },
+                    "dat": "2026-01-15 10:20:30",
+                    "datUpdate": "2026-01-15 10:20:30",
+                    "name": "Черновик",
+                    "type": 1,
+                    "autor": {
+                        "id": 1,
+                        "idcat": null,
+                        "dat": null,
+                        "datUpdate": null,
+                        "type": null,
+                        "autor": null,
+                        "alias": null,
+                        "section": null
+                    },
+                    "alias": "spec-draft-mat",
+                    "section": {
+                        "id": 4,
+                        "preview": null
+                    },
+                    "metaTitle": null,
+                    "metaKeywords": null,
+                    "metaDescription": null,
+                    "text": "Материал не опубликован.",
+                    "short": null,
+                    "pic": null
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,5157 @@
+openapi: "3.1.0"
+info:
+  title: Fastsite CMS 3 REST API
+  version: "3.81.3"
+  description: |-
+    Все адреса начинаются с /api. Запрос принимает токен пользователя back office
+    в заголовке Authorization: Bearer <токен>; токен выдают POST /api/getToken.
+
+    Успешный ответ всегда содержит success:true, ошибочный - success:false и error.message.
+    Значения, которые ядро отвергло, приходят кодом 422 и картой errors по именам параметров.
+
+    Записывающие действия принимают dry_run:1 - ответ описывает изменение и ничего не пишет.
+    Раздел и материал отвечают своими адресами и preview_url, чтобы результат можно было открыть.
+
+    Примеры запросов и ответов сняты с живого сайта скриптом dev/spec-capture.php; расхождение
+    с кодом ловит tests/Smoke/ApiSpecTest.php.
+  externalDocs:
+    url: https://cetera-labs.github.io/fastsite-cms/docs/developer-guide/api/
+    description: Как эти адреса описаны в руководстве разработчика
+servers:
+  - url: /
+    description: "Текущий сайт: адрес берут из строки браузера или из настройки сервера."
+tags:
+  - name: auth
+    description: "Проверка адреса и выдача токена. Токен ставят в заголовок Authorization: Bearer."
+  - name: structure
+    description: Типы материалов, их поля и дерево разделов. Открыты без токена.
+  - name: catalog
+    description: Чтение и запись разделов дерева.
+  - name: material
+    description: Чтение и запись материалов.
+  - name: entity
+    description: Прямое чтение строк таблиц через классы сущностей. Записи здесь нет.
+paths:
+  /api:
+    get:
+      operationId: apiRoot
+      tags:
+        - auth
+      summary: Проверка, что API на сайте отвечает
+      x-action: Index::indexAction
+      description: "Ответ не содержит данных: по нему проверяют, что маршруты /api на сайте живы."
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ping"
+              examples:
+                getApi:
+                  $ref: "#/components/examples/get-api"
+  /api/catalog:
+    get:
+      operationId: catalogList
+      tags:
+        - catalog
+      summary: Подразделы раздела в его порядке.
+      x-action: Catalog::getList
+      description: |-
+        Раздел задают номером или путём: "default/news" как в full_url, "news" как в url.
+        Без parent отдают серверы сайта. Скрытые разделы стоят в списке вместе с остальными
+        и помечены hidden; hidden=1 оставляет только скрытые, hidden=0 - только видимые.
+        Разделов, на которые нет права VIEW, в списке нет - их число возвращают в skipped.
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: parent
+          in: query
+          description: "Раздел, относительно которого работают: его id или путь от корня (\"default/news\", как в full_url). Без него берут сервер сайта."
+          schema:
+            type:
+              - string
+              - integer
+        - name: hidden
+          in: query
+          description: "1 - скрыть раздел, 0 - показать. В списке разделов: 1 оставляет только скрытые, 0 - только видимые."
+          schema:
+            type: integer
+            enum:
+              - 0
+              - 1
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogListResponse"
+              examples:
+                getCatalogServers:
+                  $ref: "#/components/examples/get-catalog-servers"
+                getCatalogGetByPath:
+                  $ref: "#/components/examples/get-catalog-get-by-path"
+        "401":
+          description: Токена нет, он просрочен или подписан другим ключом.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                getCatalogWithoutToken:
+                  $ref: "#/components/examples/get-catalog-without-token"
+                getCatalogBrokenToken:
+                  $ref: "#/components/examples/get-catalog-broken-token"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/copy:
+    post:
+      operationId: catalogCopy
+      tags:
+        - catalog
+      summary: Копия раздела.
+      x-action: Catalog::copyAction
+      description: |-
+        Копию делает Section::copy(): она берёт колонки раздела и сама подбирает свободный
+        alias, добавляя _copy, _copy1 и дальше. Подразделы и материалы копируют параметры
+        subs=1 и materials=1 - по умолчанию копия выходит пустой.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                dest:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, куда копируют: id или путь от корня. В POST /api/catalog/move принят как parent."
+                subs:
+                  type: integer
+                  description: 1 - копировать вместе с подразделами.
+                materials:
+                  type: integer
+                  description: 1 - копировать материалы раздела; сам раздел при этом не переносят.
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+                - dest
+              additionalProperties: false
+            example:
+              id: 4
+              dest: 5
+              subs: 1
+              materials: 1
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionResponse"
+                  - $ref: "#/components/schemas/CatalogCopyDryRun"
+              examples:
+                postCatalogCopy:
+                  $ref: "#/components/examples/post-catalog-copy"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/create:
+    post:
+      operationId: catalogCreate
+      tags:
+        - catalog
+      summary: Новый раздел внутри parent
+      x-action: Catalog::createAction
+      description: |-
+        Раздел создаёт Section::createChild(): он ставит порядковый номер, узел дерева,
+        биты наследования и сам отказывает, если alias занят. Занятое имя даёт 422.
+        Ссылку на существующий раздел делают параметрами link=1 и target=<раздел>.
+        Автоалиас материалов включают, как форма back office: транслитерацией, если
+        способ не назван. Сервером раздел не делают - это право администратора.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parent:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, относительно которого работают: его id или путь от корня (\"default/news\", как в full_url). Без него берут сервер сайта."
+                name:
+                  type: string
+                  description: "Заголовок: имя раздела или название материала."
+                alias:
+                  type: string
+                  description: "Часть адреса: латиницей, без слэшей. На одном уровне дерева имя свободно."
+                typ:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов раздела: alias из GET /api/structure или его номер."
+                template:
+                  type: string
+                  description: Шаблон раздела из каталога темы, например "news.php". Пусто - наследовать у родителя.
+                hidden:
+                  type: integer
+                  enum:
+                    - 0
+                    - 1
+                  description: "1 - скрыть раздел, 0 - показать. В списке разделов: 1 оставляет только скрытые, 0 - только видимые."
+                autoalias:
+                  type: integer
+                  description: 1 - включать автоалиас материалов раздела, как в форме back office.
+                autoalias_type:
+                  type: integer
+                  enum:
+                    - 1
+                    - 2
+                    - 3
+                  description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру материала."
+                link:
+                  type: integer
+                  description: 1 - создать ссылку на раздел target, а не новый раздел.
+                target:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, на который ссылается новая ссылка (link=1): id или путь от корня."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - parent
+              additionalProperties:
+                description: "Остальные ключи - поля материала или раздела: их имена и типы описаны в GET /api/structure."
+            example:
+              parent: 2
+              name: Новости
+              alias: spec-news
+              typ: materials
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionResponse"
+                  - $ref: "#/components/schemas/CatalogCreateDryRun"
+              examples:
+                postCatalogCreate:
+                  $ref: "#/components/examples/post-catalog-create"
+                postCatalogCreateChild:
+                  $ref: "#/components/examples/post-catalog-create-child"
+                postCatalogCreatePartners:
+                  $ref: "#/components/examples/post-catalog-create-partners"
+                postCatalogCreateDryRun:
+                  $ref: "#/components/examples/post-catalog-create-dry-run"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          description: Значения полей не прошли проверку ядром. В errors - сообщение по имени параметра.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldError"
+              examples:
+                postCatalogCreateOccupiedAlias:
+                  $ref: "#/components/examples/post-catalog-create-occupied-alias"
+                postCatalogCreateAdminParam:
+                  $ref: "#/components/examples/post-catalog-create-admin-param"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/delete:
+    post:
+      operationId: catalogDelete
+      tags:
+        - catalog
+      summary: Удаляет раздел.
+      x-action: Catalog::deleteAction
+      description: |-
+        Удаляет Section::delete(): вместе с разделом уходят его подразделы, материалы в
+        них, права доступа и ссылки на раздел. Удаление необратимо, поэтому dry_run
+        показывает весь список того, что уйдёт.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties: false
+            example:
+              id: 8
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionDeleteResponse"
+                  - $ref: "#/components/schemas/SectionDeleteDryRun"
+              examples:
+                postCatalogDelete:
+                  $ref: "#/components/examples/post-catalog-delete"
+                postCatalogDeleteDryRun:
+                  $ref: "#/components/examples/post-catalog-delete-dry-run"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/get:
+    get:
+      operationId: catalogGet
+      tags:
+        - catalog
+      summary: Раздел со значениями полей и его подразделами.
+      x-action: Catalog::getAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: id
+          in: query
+          description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+          required: true
+          schema:
+            type:
+              - string
+              - integer
+          example: 4
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogGetResponse"
+              examples:
+                getCatalogGet:
+                  $ref: "#/components/examples/get-catalog-get"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          description: "Объект не найден: нет такого раздела, материала или таблицы."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                getCatalogGet404:
+                  $ref: "#/components/examples/get-catalog-get-404"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/list:
+    get:
+      operationId: catalogListAlias
+      tags:
+        - catalog
+      summary: Тот же список, что и GET /api/catalog.
+      x-action: Catalog::listAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: parent
+          in: query
+          description: "Раздел, относительно которого работают: его id или путь от корня (\"default/news\", как в full_url). Без него берут сервер сайта."
+          schema:
+            type:
+              - string
+              - integer
+          example: 2
+        - name: hidden
+          in: query
+          description: "1 - скрыть раздел, 0 - показать. В списке разделов: 1 оставляет только скрытые, 0 - только видимые."
+          schema:
+            type: integer
+            enum:
+              - 0
+              - 1
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogListResponse"
+              examples:
+                getCatalogList:
+                  $ref: "#/components/examples/get-catalog-list"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/move:
+    post:
+      operationId: catalogMove
+      tags:
+        - catalog
+      summary: Перенос раздела в другой раздел.
+      x-action: Catalog::moveAction
+      description: |-
+        Переносит Section::move(): он меняет узел дерева, а адреса раздела и его
+        подразделов пересчитываются сами. Ссылки на раздел (разделы-ссылки) остаются
+        работать: они указывают на id, а не на путь.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                parent:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, относительно которого работают: его id или путь от корня (\"default/news\", как в full_url). Без него берут сервер сайта."
+                dest:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, куда копируют: id или путь от корня. В POST /api/catalog/move принят как parent."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties: false
+            example:
+              id: 6
+              parent: 5
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionResponse"
+                  - $ref: "#/components/schemas/SectionChangesDryRun"
+              examples:
+                postCatalogMove:
+                  $ref: "#/components/examples/post-catalog-move"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          description: Значения полей не прошли проверку ядром. В errors - сообщение по имени параметра.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldError"
+              examples:
+                postCatalogCreateOccupiedAlias:
+                  $ref: "#/components/examples/post-catalog-create-occupied-alias"
+                postCatalogMoveUnknownDestination:
+                  $ref: "#/components/examples/post-catalog-move-unknown-destination"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/order:
+    post:
+      operationId: catalogOrder
+      tags:
+        - catalog
+      summary: Раздел на шаг выше или ниже.
+      x-action: Catalog::orderAction
+      description: |-
+        Порядок меняет Section::shift(): меняет местами порядковые номера с соседним
+        разделом. Как кнопки back office, двигается только к соседу: чтобы переставить
+        раздел через несколько позиций, запрос повторяют.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                direction:
+                  type: string
+                  enum:
+                    - up
+                    - down
+                  description: "Куда двигать раздел: вверх или вниз по списку соседей."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties: false
+            example:
+              id: 5
+              direction: up
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionOrderResponse"
+                  - $ref: "#/components/schemas/SectionOrderDryRun"
+              examples:
+                postCatalogOrder:
+                  $ref: "#/components/examples/post-catalog-order"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          description: Значения полей не прошли проверку ядром. В errors - сообщение по имени параметра.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldError"
+              examples:
+                postCatalogCreateOccupiedAlias:
+                  $ref: "#/components/examples/post-catalog-create-occupied-alias"
+                postCatalogOrderBadDirection:
+                  $ref: "#/components/examples/post-catalog-order-bad-direction"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/catalog/update:
+    post:
+      operationId: catalogUpdate
+      tags:
+        - catalog
+      summary: Правка раздела.
+      x-action: Catalog::updateAction
+      description: |-
+        Пишет Section::update(): проверяет свободный alias, пересчитывает биты автоалиаса,
+        сохраняет поля раздела и чистит его кэш. Присылают только то, что меняют -
+        остальные колонки остаются как были.
+        Параметр parent переносит раздел в другой раздел: перенос идёт после правки,
+        чтобы не оставить раздел на новом месте с непринятыми значениями.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                name:
+                  type: string
+                  description: "Заголовок: имя раздела или название материала."
+                alias:
+                  type: string
+                  description: "Часть адреса: латиницей, без слэшей. На одном уровне дерева имя свободно."
+                typ:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов раздела: alias из GET /api/structure или его номер."
+                template:
+                  type: string
+                  description: Шаблон раздела из каталога темы, например "news.php". Пусто - наследовать у родителя.
+                hidden:
+                  type: integer
+                  enum:
+                    - 0
+                    - 1
+                  description: "1 - скрыть раздел, 0 - показать. В списке разделов: 1 оставляет только скрытые, 0 - только видимые."
+                autoalias:
+                  type: integer
+                  description: 1 - включать автоалиас материалов раздела, как в форме back office.
+                autoalias_type:
+                  type: integer
+                  enum:
+                    - 1
+                    - 2
+                    - 3
+                  description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру материала."
+                parent:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, относительно которого работают: его id или путь от корня (\"default/news\", как в full_url). Без него берут сервер сайта."
+                fields:
+                  type: object
+                  description: Видимость полей материалов в разделе. Правит администратор - запрос на запись получит 422.
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties:
+                description: "Остальные ключи - поля материала или раздела: их имена и типы описаны в GET /api/structure."
+            example:
+              id: 6
+              name: Архив 2026
+              hidden: 1
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/SectionResponse"
+                  - $ref: "#/components/schemas/SectionChangesDryRun"
+              examples:
+                postCatalogUpdate:
+                  $ref: "#/components/examples/post-catalog-update"
+                postCatalogUpdateDryRun:
+                  $ref: "#/components/examples/post-catalog-update-dry-run"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/entity/{entity}:
+    get:
+      operationId: entityList
+      tags:
+        - entity
+      summary: "Список строк объекта: page и items_per_page берут из запроса."
+      x-action: Entity::listAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: entity
+          in: path
+          description: "Имя объекта из адреса: таблица ядра в нижнем регистре, например \"materials\" или \"dir_data\". Класс для неё ядро генерирует из схемы БД."
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Страница списка, начиная с 1.
+          schema:
+            type: integer
+          example: 1
+        - name: items_per_page
+          in: query
+          description: "Сколько строк отдать за раз: у материалов не больше 200, у таблиц ядра - 1000."
+          schema:
+            type: integer
+          example: 2
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityResponse"
+              examples:
+                getEntitySections:
+                  $ref: "#/components/examples/get-entity-sections"
+                getEntityMaterials:
+                  $ref: "#/components/examples/get-entity-materials"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          description: "У пользователя токена нет нужных прав: на вход в back office, на группу API или на раздел."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                getEntityAdminOnly:
+                  $ref: "#/components/examples/get-entity-admin-only"
+        "404":
+          description: "Объект не найден: нет такого раздела, материала или таблицы."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                getCatalogGet404:
+                  $ref: "#/components/examples/get-catalog-get-404"
+                getEntity404:
+                  $ref: "#/components/examples/get-entity-404"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/entity/{entity}/list:
+    get:
+      operationId: entityListAlias
+      tags:
+        - entity
+      summary: "Список строк объекта: page и items_per_page берут из запроса."
+      x-action: Entity::listAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: entity
+          in: path
+          description: "Имя объекта из адреса: таблица ядра в нижнем регистре, например \"materials\" или \"dir_data\". Класс для неё ядро генерирует из схемы БД."
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Страница списка, начиная с 1.
+          schema:
+            type: integer
+        - name: items_per_page
+          in: query
+          description: "Сколько строк отдать за раз: у материалов не больше 200, у таблиц ядра - 1000."
+          schema:
+            type: integer
+          example: 1
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntityResponse"
+              examples:
+                getEntityMaterials:
+                  $ref: "#/components/examples/get-entity-materials"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/getToken:
+    post:
+      operationId: getToken
+      tags:
+        - auth
+      summary: Выдаёт токен по логину и паролю пользователя.
+      x-action: Abstract::getTokenAction
+      description: "Без login или password ответ приходит с кодом 200 и success:false: неправильные параметры ядро отличает от сбоя сайта. Неправильный пароль даёт 401."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login:
+                  type: string
+                  description: Логин пользователя back office.
+                password:
+                  type: string
+                  description: Пароль пользователя.
+                email:
+                  type: string
+                  description: "Почта пользователя: ей заменяют login, когда логин неизвестен."
+              required:
+                - login
+                - password
+              additionalProperties: false
+            example:
+              login: agent
+              password: agent
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              examples:
+                postGetToken:
+                  $ref: "#/components/examples/post-get-token"
+        "401":
+          description: Токена нет, он просрочен или подписан другим ключом.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                postGetTokenWrongPassword:
+                  $ref: "#/components/examples/post-get-token-wrong-password"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /api/material:
+    get:
+      operationId: materialList
+      tags:
+        - material
+      summary: Список материалов.
+      x-action: Material::getList
+      description: |-
+        Раздел задают id или путём от корня: "news/2026". Без раздела отдают материалы
+        всего типа, и это разрешает только администрирование корня.
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: catalog
+          in: query
+          description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+          schema:
+            type:
+              - string
+              - integer
+          example: 4
+        - name: type
+          in: query
+          description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+          schema:
+            type:
+              - string
+              - integer
+        - name: page
+          in: query
+          description: Страница списка, начиная с 1.
+          schema:
+            type: integer
+        - name: items_per_page
+          in: query
+          description: "Сколько строк отдать за раз: у материалов не больше 200, у таблиц ядра - 1000."
+          schema:
+            type: integer
+          example: 5
+        - name: order
+          in: query
+          description: Поле, по которому сортируют список. По умолчанию - порядок из раздела.
+          schema:
+            type: string
+        - name: sort
+          in: query
+          description: "Порядок сортировки: по возрастанию или по убыванию."
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        - name: subfolders
+          in: query
+          description: 1 - собрать материалы раздела и всех его подразделов.
+          schema:
+            type: integer
+        - name: preview
+          in: query
+          description: "1 - отдать черновики: их не видно на сайте, но видно по ссылке предпросмотра."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialListResponse"
+              examples:
+                getMaterialList:
+                  $ref: "#/components/examples/get-material-list"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/copy:
+    post:
+      operationId: materialCopy
+      tags:
+        - material
+      summary: Копия материала.
+      x-action: Material::copyAction
+      description: |-
+        Копию делает Material::copy(): она сохраняет значения полей и связи, а alias
+        получает свободное имя, если совпал с существующим.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                catalog:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+                - catalog
+              additionalProperties: false
+            example:
+              id: 9
+              catalog: 4
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialResponse"
+                  - $ref: "#/components/schemas/MaterialCopyDryRun"
+              examples:
+                postMaterialCopy:
+                  $ref: "#/components/examples/post-material-copy"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/create:
+    post:
+      operationId: materialCreate
+      tags:
+        - material
+      summary: Новый материал в разделе
+      x-action: Material::createAction
+      description: |-
+        Материал публикуют сразу, как делает форма back office. "publish":0 создаёт черновик:
+        он не виден на сайте, но в ответе уже есть preview_url.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                catalog:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                name:
+                  type: string
+                  description: "Заголовок: имя раздела или название материала."
+                alias:
+                  type: string
+                  description: "Часть адреса: латиницей, без слэшей. На одном уровне дерева имя свободно."
+                text:
+                  type: string
+                  description: "Основной текст материала: HTML."
+                short:
+                  type: string
+                  description: "Краткое описание материала: до 1000 символов, его ставят вместо текста в списках."
+                pic:
+                  type: string
+                  description: "Картинка материала: путь к файлу на сайте. Пусто - картинки нет."
+                meta_title:
+                  type: string
+                  description: Тег title страницы материала.
+                meta_keywords:
+                  type: string
+                  description: Тег keywords страницы материала.
+                meta_description:
+                  type: string
+                  description: Тег description страницы материала.
+                publish:
+                  type: integer
+                  description: 1 - опубликовать материал, 0 - снять с публикации. В create по умолчанию 1.
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+                preview:
+                  type: integer
+                  description: "1 - отдать черновики: их не видно на сайте, но видно по ссылке предпросмотра."
+              required:
+                - catalog
+              additionalProperties:
+                description: "Остальные ключи - поля материала или раздела: их имена и типы описаны в GET /api/structure."
+            example:
+              catalog: 4
+              name: Новый год
+              alias: spec-holiday
+              text: Материал, созданный через API.
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialResponse"
+                  - $ref: "#/components/schemas/MaterialCreateDryRun"
+              examples:
+                postMaterialCreate:
+                  $ref: "#/components/examples/post-material-create"
+                postMaterialCreateDraft:
+                  $ref: "#/components/examples/post-material-create-draft"
+                postMaterialCreateDryRun:
+                  $ref: "#/components/examples/post-material-create-dry-run"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          description: Значения полей не прошли проверку ядром. В errors - сообщение по имени параметра.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FieldError"
+              examples:
+                postCatalogCreateOccupiedAlias:
+                  $ref: "#/components/examples/post-catalog-create-occupied-alias"
+                postMaterialCreateBadAlias:
+                  $ref: "#/components/examples/post-material-create-bad-alias"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/delete:
+    post:
+      operationId: materialDelete
+      tags:
+        - material
+      summary: Удаляет материал.
+      x-action: Material::deleteAction
+      description: |-
+        Удаление идёт через Material::delete(): он убирает связи поля-ссылок, чистит кэш
+        и пишет событие EVENT_CORE_MATH_DELETE. С dry_run удаление только описываю.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties: false
+            example:
+              id: 9
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialDeleteResponse"
+                  - $ref: "#/components/schemas/MaterialDeleteDryRun"
+              examples:
+                postMaterialDelete:
+                  $ref: "#/components/examples/post-material-delete"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/get:
+    get:
+      operationId: materialGet
+      tags:
+        - material
+      summary: Один материал со значениями полей.
+      x-action: Material::getAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: id
+          in: query
+          description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+          required: true
+          schema:
+            type:
+              - string
+              - integer
+          example: 9
+        - name: mat_id
+          in: query
+          description: Второе имя параметра id для материалов.
+          schema:
+            type:
+              - string
+              - integer
+        - name: type
+          in: query
+          description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+          schema:
+            type:
+              - string
+              - integer
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialGetResponse"
+              examples:
+                getMaterialGet:
+                  $ref: "#/components/examples/get-material-get"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          description: "Объект не найден: нет такого раздела, материала или таблицы."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                getCatalogGet404:
+                  $ref: "#/components/examples/get-catalog-get-404"
+                getMaterialGet404:
+                  $ref: "#/components/examples/get-material-get-404"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/list:
+    get:
+      operationId: materialListAlias
+      tags:
+        - material
+      summary: Тот же список, что и GET /api/material.
+      x-action: Material::listAction
+      security:
+        - bearerAuth: {}
+      parameters:
+        - name: catalog
+          in: query
+          description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+          schema:
+            type:
+              - string
+              - integer
+          example: spec-news
+        - name: type
+          in: query
+          description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+          schema:
+            type:
+              - string
+              - integer
+        - name: page
+          in: query
+          description: Страница списка, начиная с 1.
+          schema:
+            type: integer
+          example: 1
+        - name: items_per_page
+          in: query
+          description: "Сколько строк отдать за раз: у материалов не больше 200, у таблиц ядра - 1000."
+          schema:
+            type: integer
+        - name: order
+          in: query
+          description: Поле, по которому сортируют список. По умолчанию - порядок из раздела.
+          schema:
+            type: string
+          example: name
+        - name: sort
+          in: query
+          description: "Порядок сортировки: по возрастанию или по убыванию."
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+          example: asc
+        - name: subfolders
+          in: query
+          description: 1 - собрать материалы раздела и всех его подразделов.
+          schema:
+            type: integer
+        - name: preview
+          in: query
+          description: "1 - отдать черновики: их не видно на сайте, но видно по ссылке предпросмотра."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialListResponse"
+              examples:
+                getMaterialListPage:
+                  $ref: "#/components/examples/get-material-list-page"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/move:
+    post:
+      operationId: materialMove
+      tags:
+        - material
+      summary: Перенос в другой раздел.
+      x-action: Material::moveAction
+      description: |-
+        В новом разделе материал получает последний порядковый номер, а alias ядро
+        проверяет заново: занятое имя даёт 422, а не молчаливое переименование.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                catalog:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+                - catalog
+              additionalProperties: false
+            example:
+              id: 9
+              catalog: 6
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialResponse"
+                  - $ref: "#/components/schemas/MaterialDryRun"
+              examples:
+                postMaterialMove:
+                  $ref: "#/components/examples/post-material-move"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/publish:
+    post:
+      operationId: materialPublish
+      tags:
+        - material
+      summary: Публикация и снятие с публикации.
+      x-action: Material::publishAction
+      description: |-
+        Пускает материал на сайт и снимает его оттуда. Снятие с публикации - то же
+        событие EVENT_CORE_MATH_UNPUB, что пишет в журнал кнопка back office.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                publish:
+                  type: integer
+                  description: 1 - опубликовать материал, 0 - снять с публикации. В create по умолчанию 1.
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+                - publish
+              additionalProperties: false
+            example:
+              id: 10
+              publish: 1
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialResponse"
+                  - $ref: "#/components/schemas/MaterialDryRun"
+              examples:
+                postMaterialPublish:
+                  $ref: "#/components/examples/post-material-publish"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/material/update:
+    post:
+      operationId: materialUpdate
+      tags:
+        - material
+      summary: Правка материала.
+      x-action: Material::updateAction
+      description: |-
+        Менять можно только поля, которые схема типа объявила записываемыми. Остальные
+        колонки save() не трогает. Параметр catalog переносит материал в другой раздел.
+      security:
+        - bearerAuth: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type:
+                    - string
+                    - integer
+                  description: "Номер объекта. Раздел задают и путём от корня: \"news/2026\". Раздел принимают также под именами cat_id и catalog_id."
+                mat_id:
+                  type:
+                    - string
+                    - integer
+                  description: Второе имя параметра id для материалов.
+                catalog:
+                  type:
+                    - string
+                    - integer
+                  description: "Раздел, где лежит материал: его id или путь от корня. Без него материалы берут из всех разделов, и это разрешено только администратору корня."
+                type:
+                  type:
+                    - string
+                    - integer
+                  description: "Тип материалов: alias из GET /api/structure или его номер. По умолчанию materials."
+                name:
+                  type: string
+                  description: "Заголовок: имя раздела или название материала."
+                alias:
+                  type: string
+                  description: "Часть адреса: латиницей, без слэшей. На одном уровне дерева имя свободно."
+                text:
+                  type: string
+                  description: "Основной текст материала: HTML."
+                short:
+                  type: string
+                  description: "Краткое описание материала: до 1000 символов, его ставят вместо текста в списках."
+                pic:
+                  type: string
+                  description: "Картинка материала: путь к файлу на сайте. Пусто - картинки нет."
+                meta_title:
+                  type: string
+                  description: Тег title страницы материала.
+                meta_keywords:
+                  type: string
+                  description: Тег keywords страницы материала.
+                meta_description:
+                  type: string
+                  description: Тег description страницы материала.
+                publish:
+                  type: integer
+                  description: 1 - опубликовать материал, 0 - снять с публикации. В create по умолчанию 1.
+                dry_run:
+                  type: integer
+                  description: 1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.
+              required:
+                - id
+              additionalProperties:
+                description: "Остальные ключи - поля материала или раздела: их имена и типы описаны в GET /api/structure."
+            example:
+              id: 9
+              name: Новый год 2026
+      responses:
+        "200":
+          description: Запрос выполнен или показан результат dry_run
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/MaterialResponse"
+                  - $ref: "#/components/schemas/MaterialDryRun"
+              examples:
+                postMaterialUpdate:
+                  $ref: "#/components/examples/post-material-update"
+                postMaterialUpdateDryRun:
+                  $ref: "#/components/examples/post-material-update-dry-run"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/InvalidValuesResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+        "500":
+          $ref: "#/components/responses/ServerErrorResponse"
+  /api/spec:
+    get:
+      operationId: spec
+      tags:
+        - auth
+      summary: Это описание в формате OpenAPI 3.1
+      x-action: Index::specAction
+      description: |-
+        Отдаёт openapi.yaml текстом YAML. Файл один и в репозитории, и на сайте, поэтому
+        описание сверяют с кодом тем же тестом, что и поведение API.
+        Действие возвращает строку, и cms/fo.php пропускает её мимо JsonStrategy.
+      responses:
+        "200":
+          description: Файл openapi.yaml целиком
+          content:
+            text/yaml:
+              schema:
+                type: string
+                description: Документ OpenAPI 3.1.
+  /api/structure:
+    get:
+      operationId: structure
+      tags:
+        - structure
+      summary: Схема целиком.
+      x-action: Structure::getList
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Structure"
+              examples:
+                getStructure:
+                  $ref: "#/components/examples/get-structure"
+  /api/structure/catalogs:
+    get:
+      operationId: structureCatalogs
+      tags:
+        - structure
+      summary: Только дерево разделов.
+      x-action: Structure::catalogsAction
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StructureCatalogs"
+              examples:
+                getStructureCatalogs:
+                  $ref: "#/components/examples/get-structure-catalogs"
+  /api/structure/download:
+    get:
+      operationId: structureDownload
+      tags:
+        - structure
+      summary: Схема файлом site-schema.json.
+      x-action: Structure::downloadAction
+      description: "Та же схема, что и GET /api/structure, но с заголовком Content-Disposition: attachment - браузер сохраняет её файлом site-schema.json."
+      responses:
+        "200":
+          description: Запрос выполнен
+          headers:
+            Content-Disposition:
+              description: attachment; filename="site-schema.json"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Structure"
+  /api/structure/types:
+    get:
+      operationId: structureTypes
+      tags:
+        - structure
+      summary: Только типы материалов и их поля.
+      x-action: Structure::typesAction
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StructureTypes"
+              examples:
+                getStructureTypes:
+                  $ref: "#/components/examples/get-structure-types"
+  /api/user/auth:
+    post:
+      operationId: userAuth
+      tags:
+        - auth
+      summary: Вход по логину и паролю, возвращает токен сессии back office.
+      x-action: User::authAction
+      description: "Вход пользователя back office: в ответе его токен сеанса и права. Для запросов к API нужен токен из POST /api/getToken - этот адрес проверяет, что логин и пароль подошли."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login:
+                  type: string
+                  description: Логин пользователя back office.
+                password:
+                  type: string
+                  description: Пароль пользователя.
+              required:
+                - login
+                - password
+              additionalProperties: false
+            example:
+              login: agent
+              password: agent
+      responses:
+        "200":
+          description: Запрос выполнен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAuthResponse"
+              examples:
+                postUserAuth:
+                  $ref: "#/components/examples/post-user-auth"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Токен выдают POST /api/getToken. Подпись проверяют ключом api_jwt_key, срок действия задан api_jwt_lifetime.
+  schemas:
+    Catalog:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела в дереве сайта.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: "Адрес раздела от корня сайта: \"/news/\"."
+        full_url:
+          type: string
+          description: Полный адрес раздела вместе с доменом сервера.
+        tree_path:
+          type: string
+          description: "Путь узла дерева: \"/root/item-1-2\" - по нему видно место раздела."
+        material_type:
+          type:
+            - string
+            - "null"
+          description: "Тип материалов раздела: alias из GET /api/structure."
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: "Ссылка предпросмотра раздела: на ней видны и скрытые материалы."
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Родительский раздел; под корнем сайта - null.
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - full_url
+        - tree_path
+        - material_type
+        - preview_url
+        - parent
+      additionalProperties: false
+    Section:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела в дереве сайта.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        full_url:
+          type: string
+          description: Полный адрес раздела вместе с доменом сервера.
+        tree_path:
+          type: string
+          description: Путь узла дерева.
+        material_type:
+          type:
+            - string
+            - "null"
+          description: Тип материалов раздела.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра раздела.
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Родительский раздел.
+        link_of:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Раздел, на который ссылается ссылка.
+        template:
+          type:
+            - string
+            - "null"
+          description: Шаблон раздела, если он задан.
+        hidden:
+          type: boolean
+          description: Скрыт ли раздел на сайте.
+        is_server:
+          type: boolean
+          description: Раздел является сервером сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        tag:
+          type: integer
+          description: Порядковый номер раздела внутри родителя.
+        dat:
+          type:
+            - string
+            - "null"
+          description: "Дата создания раздела: \"2026-01-15 10:20:30\"."
+        autoalias:
+          type: boolean
+          description: Включён ли автоалиас материалов раздела.
+        autoalias_type:
+          type:
+            - integer
+            - "null"
+          description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру."
+        inherits_permissions:
+          type: boolean
+          description: Раздел наследует права родителя.
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - full_url
+        - tree_path
+        - material_type
+        - preview_url
+        - parent
+        - template
+        - hidden
+        - is_server
+        - is_link
+        - tag
+        - dat
+        - autoalias
+        - autoalias_type
+        - inherits_permissions
+      additionalProperties: false
+    SectionFull:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела в дереве сайта.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        full_url:
+          type: string
+          description: Полный адрес раздела вместе с доменом сервера.
+        tree_path:
+          type: string
+          description: Путь узла дерева.
+        material_type:
+          type:
+            - string
+            - "null"
+          description: Тип материалов раздела.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра раздела.
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Родительский раздел.
+        link_of:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Раздел, на который ссылается ссылка.
+        template:
+          type:
+            - string
+            - "null"
+          description: Шаблон раздела, если он задан.
+        hidden:
+          type: boolean
+          description: Скрыт ли раздел на сайте.
+        is_server:
+          type: boolean
+          description: Раздел является сервером сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        tag:
+          type: integer
+          description: Порядковый номер раздела внутри родителя.
+        dat:
+          type:
+            - string
+            - "null"
+          description: "Дата создания раздела: \"2026-01-15 10:20:30\"."
+        autoalias:
+          type: boolean
+          description: Включён ли автоалиас материалов раздела.
+        autoalias_type:
+          type:
+            - integer
+            - "null"
+          description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру."
+        inherits_permissions:
+          type: boolean
+          description: Раздел наследует права родителя.
+        subsections:
+          type: integer
+          description: Сколько у раздела подразделов.
+        materials:
+          type: integer
+          description: Сколько в разделе опубликованных материалов.
+        drafts:
+          type: integer
+          description: Сколько в разделе черновиков.
+        fields:
+          $ref: "#/components/schemas/FieldValues"
+          description: "Значения полей раздела: мета-теги, картинка и поля из схемы типа."
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - full_url
+        - tree_path
+        - material_type
+        - preview_url
+        - parent
+        - template
+        - hidden
+        - is_server
+        - is_link
+        - tag
+        - dat
+        - autoalias
+        - autoalias_type
+        - inherits_permissions
+        - fields
+      additionalProperties: false
+    SectionDetailed:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела в дереве сайта.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        full_url:
+          type: string
+          description: Полный адрес раздела вместе с доменом сервера.
+        tree_path:
+          type: string
+          description: Путь узла дерева.
+        material_type:
+          type:
+            - string
+            - "null"
+          description: Тип материалов раздела.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра раздела.
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Родительский раздел.
+        link_of:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Раздел, на который ссылается ссылка.
+        template:
+          type:
+            - string
+            - "null"
+          description: Шаблон раздела, если он задан.
+        hidden:
+          type: boolean
+          description: Скрыт ли раздел на сайте.
+        is_server:
+          type: boolean
+          description: Раздел является сервером сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        tag:
+          type: integer
+          description: Порядковый номер раздела внутри родителя.
+        dat:
+          type:
+            - string
+            - "null"
+          description: "Дата создания раздела: \"2026-01-15 10:20:30\"."
+        autoalias:
+          type: boolean
+          description: Включён ли автоалиас материалов раздела.
+        autoalias_type:
+          type:
+            - integer
+            - "null"
+          description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру."
+        inherits_permissions:
+          type: boolean
+          description: Раздел наследует права родителя.
+        subsections:
+          type: integer
+          description: Сколько у раздела подразделов.
+        materials:
+          type: integer
+          description: Сколько в разделе опубликованных материалов.
+        drafts:
+          type: integer
+          description: Сколько в разделе черновиков.
+        fields:
+          $ref: "#/components/schemas/FieldValues"
+          description: "Значения полей раздела: мета-теги, картинка и поля из схемы типа."
+        children:
+          type: array
+          description: Подразделы раздела в его порядке, без тех, на которые нет права.
+          items:
+            $ref: "#/components/schemas/Section"
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - full_url
+        - tree_path
+        - material_type
+        - preview_url
+        - parent
+        - template
+        - hidden
+        - is_server
+        - is_link
+        - tag
+        - dat
+        - autoalias
+        - autoalias_type
+        - inherits_permissions
+        - fields
+        - children
+      additionalProperties: false
+    SectionOrdered:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела в дереве сайта.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        full_url:
+          type: string
+          description: Полный адрес раздела вместе с доменом сервера.
+        tree_path:
+          type: string
+          description: Путь узла дерева.
+        material_type:
+          type:
+            - string
+            - "null"
+          description: Тип материалов раздела.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра раздела.
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Родительский раздел.
+        link_of:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Раздел, на который ссылается ссылка.
+        template:
+          type:
+            - string
+            - "null"
+          description: Шаблон раздела, если он задан.
+        hidden:
+          type: boolean
+          description: Скрыт ли раздел на сайте.
+        is_server:
+          type: boolean
+          description: Раздел является сервером сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        tag:
+          type: integer
+          description: Порядковый номер раздела внутри родителя.
+        dat:
+          type:
+            - string
+            - "null"
+          description: "Дата создания раздела: \"2026-01-15 10:20:30\"."
+        autoalias:
+          type: boolean
+          description: Включён ли автоалиас материалов раздела.
+        autoalias_type:
+          type:
+            - integer
+            - "null"
+          description: "Способ автоалиаса: 1 - из названия, 2 - транслитерацией, 3 - по номеру."
+        inherits_permissions:
+          type: boolean
+          description: Раздел наследует права родителя.
+        neighbours:
+          type: array
+          description: "Соседи передвинутого раздела: их порядковые номера поменялись местами."
+          items:
+            $ref: "#/components/schemas/Neighbour"
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - full_url
+        - tree_path
+        - material_type
+        - preview_url
+        - parent
+        - template
+        - hidden
+        - is_server
+        - is_link
+        - tag
+        - dat
+        - autoalias
+        - autoalias_type
+        - inherits_permissions
+        - neighbours
+      additionalProperties: false
+    SectionSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела.
+        name:
+          type: string
+          description: Название раздела.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        materials:
+          type: integer
+          description: Сколько в разделе материалов.
+        drafts:
+          type: integer
+          description: Сколько в разделе черновиков.
+        subsections:
+          type: integer
+          description: Сколько у раздела подразделов.
+      required:
+        - id
+        - name
+        - alias
+        - url
+        - is_link
+        - materials
+        - drafts
+        - subsections
+      additionalProperties: false
+    Neighbour:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела.
+        name:
+          type: string
+          description: Название раздела.
+        tag:
+          type: integer
+          description: Порядковый номер раздела.
+        hidden:
+          type: integer
+          description: "Скрыт ли раздел: 0 или 1."
+      required:
+        - id
+        - name
+        - tag
+        - hidden
+      additionalProperties: false
+    Material:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер материала.
+        alias:
+          type: string
+          description: Часть адреса материала.
+        name:
+          type: string
+          description: Заголовок материала.
+        type:
+          type:
+            - string
+            - "null"
+          description: "Тип материалов: alias из GET /api/structure."
+        published:
+          type: boolean
+          description: Опубликован ли материал на сайте.
+        url:
+          type:
+            - string
+            - "null"
+          description: Адрес материала от корня сайта.
+        full_url:
+          type:
+            - string
+            - "null"
+          description: Полный адрес материала вместе с доменом сервера.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра материала.
+        dat:
+          type:
+            - string
+            - "null"
+          description: Дата материала.
+        dat_update:
+          type:
+            - string
+            - "null"
+          description: Дата последней правки материала.
+        catalog:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: "Раздел, в котором лежит материал: null, если материал вне дерева."
+      required:
+        - id
+        - alias
+        - name
+        - type
+        - published
+        - url
+        - full_url
+        - preview_url
+        - dat
+        - dat_update
+        - catalog
+      additionalProperties: false
+    MaterialFull:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер материала.
+        alias:
+          type: string
+          description: Часть адреса материала.
+        name:
+          type: string
+          description: Заголовок материала.
+        type:
+          type:
+            - string
+            - "null"
+          description: "Тип материалов: alias из GET /api/structure."
+        published:
+          type: boolean
+          description: Опубликован ли материал на сайте.
+        url:
+          type:
+            - string
+            - "null"
+          description: Адрес материала от корня сайта.
+        full_url:
+          type:
+            - string
+            - "null"
+          description: Полный адрес материала вместе с доменом сервера.
+        preview_url:
+          type:
+            - string
+            - "null"
+          description: Ссылка предпросмотра материала.
+        dat:
+          type:
+            - string
+            - "null"
+          description: Дата материала.
+        dat_update:
+          type:
+            - string
+            - "null"
+          description: Дата последней правки материала.
+        catalog:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: "Раздел, в котором лежит материал: null, если материал вне дерева."
+        fields:
+          $ref: "#/components/schemas/FieldValues"
+          description: "Значения полей материала: все поля типа из GET /api/structure."
+      required:
+        - id
+        - alias
+        - name
+        - type
+        - published
+        - url
+        - full_url
+        - preview_url
+        - dat
+        - dat_update
+        - catalog
+        - fields
+      additionalProperties: false
+    FieldValues:
+      type: object
+      description: "Значения полей. Набор полей задаёт тип материалов: GET /api/structure."
+      additionalProperties: true
+    Change:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Имя поля или параметра, который меняют.
+        title:
+          type: string
+          description: Название поля, как его видит пользователь back office.
+        from:
+          type:
+            - string
+            - integer
+            - "null"
+          description: Что было.
+        to:
+          type:
+            - string
+            - integer
+            - "null"
+          description: Что станет.
+      required:
+        - field
+        - title
+        - from
+        - to
+      additionalProperties: false
+    WillCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Название нового раздела.
+        alias:
+          type: string
+          description: Адрес новой части.
+        typ:
+          type:
+            - integer
+            - "null"
+          description: Номер типа материалов раздела.
+        link:
+          type: integer
+          description: 1 - раздел будет ссылкой.
+        autoalias:
+          type: integer
+          description: 1 - автоалиас включён.
+        server:
+          type: integer
+          description: 1 - раздел стал бы сервером сайта; запрос это отвергает.
+        link_of:
+          oneOf:
+            - $ref: "#/components/schemas/Catalog"
+            - type: "null"
+          description: Раздел, на который будет ссылаться ссылка.
+      required:
+        - name
+        - alias
+      additionalProperties: false
+    WillCopy:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела, который копируют.
+        name:
+          type: string
+          description: Название раздела.
+        alias:
+          type: string
+          description: "Часть адреса раздела: копия получит свободное имя."
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        is_link:
+          type: boolean
+          description: Раздел ссылается на другой раздел.
+        materials:
+          type: integer
+          description: Сколько в разделе материалов.
+        drafts:
+          type: integer
+          description: Сколько в разделе черновиков.
+        subsections:
+          type: integer
+          description: Сколько у раздела подразделов.
+        into:
+          $ref: "#/components/schemas/Catalog"
+          description: Раздел, куда ставят копию.
+        with_subsections:
+          type: boolean
+          description: Копировать ли подразделы.
+        with_materials:
+          type: boolean
+          description: Копировать ли материалы.
+      required:
+        - id
+        - name
+        - alias
+        - url
+        - is_link
+        - materials
+        - drafts
+        - subsections
+        - into
+        - with_subsections
+        - with_materials
+      additionalProperties: false
+    TokenData:
+      type: object
+      properties:
+        token:
+          type: string
+          description: "JWT: его ставят в заголовок Authorization: Bearer <токен>."
+        token_id:
+          type: string
+          description: "Короткая метка токена: по ней в журнале находят правки агента."
+        expires_in:
+          type: integer
+          description: "Сколько секунд токен действителен: задаёт настройка api_jwt_lifetime."
+      required:
+        - token
+        - token_id
+        - expires_in
+      additionalProperties: false
+    BoUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер пользователя.
+        name:
+          type: string
+          description: Имя пользователя.
+        permissions:
+          type: object
+          properties:
+            admin:
+              type: boolean
+              description: Пользователь - администратор сайта.
+            adminRootCat:
+              type: boolean
+              description: Разрешено править структуру разделов.
+            backOffice:
+              type: boolean
+              description: Есть доступ в back office.
+          required:
+            - admin
+            - adminRootCat
+            - backOffice
+          additionalProperties: false
+      required:
+        - id
+        - name
+        - permissions
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: false - запрос не выполнен.
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+              description: Причина отказа человеческим языком.
+          required:
+            - message
+          additionalProperties: false
+      required:
+        - success
+        - error
+      additionalProperties: false
+    FieldError:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: false - значения не прошли проверку.
+        errors:
+          type: object
+          description: "Сообщение по имени параметра: правьте то поле, которое назвали."
+          additionalProperties: true
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+              description: Общая причина отказа.
+          required:
+            - message
+          additionalProperties: false
+      required:
+        - success
+        - error
+      additionalProperties: false
+    Server:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер сервера сайта.
+        alias:
+          type: string
+          description: Alias сервера - первый уровень адреса.
+        name:
+          type: string
+          description: Название сервера.
+        default:
+          type: boolean
+          description: "Сервер отдаёт сайт по умолчанию: ключа нет, если сервер другой."
+        domains:
+          type: array
+          description: Дополнительные домены сервера.
+          items:
+            type: string
+        theme:
+          type: string
+          description: Тема сайта, привязанная к серверу.
+        templateDir:
+          type: string
+          description: "Каталог шаблонов: \"themes/default\"."
+      required:
+        - id
+        - alias
+        - name
+      additionalProperties: false
+    MaterialType:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер типа материалов.
+        alias:
+          type: string
+          description: "Alias типа: его пишут параметром type."
+        table:
+          type: string
+          description: Таблица, где лежат материалы типа.
+        title:
+          type: string
+          description: Название типа.
+        system:
+          type: boolean
+          description: Тип создан ядром, удалить его нельзя.
+        adminOnly:
+          type: boolean
+          description: "Тип доступен только администратору: разделы и учётные записи."
+        class:
+          type: string
+          description: Класс материала, например "\Cetera\Material".
+        usedInCatalogs:
+          type: array
+          description: Номера разделов, где используют этот тип.
+          items:
+            type: integer
+        fields:
+          type: array
+          description: Поля типа в том же порядке, что и в форме редактирования.
+          items:
+            $ref: "#/components/schemas/Field"
+      required:
+        - id
+        - alias
+        - table
+        - class
+        - fields
+      additionalProperties: false
+    Field:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "Имя поля: его присылают в запросе на запись."
+        title:
+          type: string
+          description: Название поля в форме. У поля без описания ключа нет.
+        kind:
+          type: string
+          description: "Вид поля: text, integer, enum, link и другие."
+        typeId:
+          type: integer
+          description: Номер вида поля в справочнике ядра.
+        sort:
+          type: integer
+          description: Порядок поля в форме.
+        storage:
+          type: string
+          description: "Где лежит значение: \"column\" или \"link_table\"."
+        input:
+          type: string
+          description: "Как передавать значение: string, int, array и так далее."
+        visible:
+          type: boolean
+          description: Поле видно в форме раздела.
+        writable:
+          type: boolean
+          description: Поле можно писать через API.
+        service:
+          type: boolean
+          description: "Поле ведёт ядро: дата, тип публикации, раздел, автор."
+        adminOnly:
+          type: boolean
+          description: Поле доступно только администратору.
+        system:
+          type: boolean
+          description: Поле создано ядром, переименовать нельзя.
+        required:
+          type: boolean
+          description: Поле обязательно для записи.
+        editor:
+          type: string
+          description: Редактор поля из cms/include/field_editors.php.
+        page:
+          type: string
+          description: "Страница формы редактирования, где лежит поле: например \"SEO\"."
+        default:
+          type:
+            - string
+            - integer
+          description: Значение по умолчанию.
+        maxLength:
+          type: integer
+          description: Сколько символов помещается в поле текстового вида.
+        options:
+          type: array
+          description: "Варианты поля \"Выбор\": писать можно только значение из них."
+          items:
+            type: string
+        link:
+          $ref: "#/components/schemas/FieldLink"
+          description: "Для поля-ссылки: куда оно ведёт и где лежат связи."
+      required:
+        - name
+        - kind
+        - typeId
+        - sort
+        - storage
+        - input
+        - visible
+        - writable
+      additionalProperties: false
+    FieldLink:
+      type: object
+      properties:
+        multiple:
+          type: boolean
+          description: В поле несколько материалов, связи лежат в отдельной таблице.
+        column:
+          type: string
+          description: Колонка таблицы типа, если связи лежат в ней.
+        linkTable:
+          type: string
+          description: Таблица связей поля, если storage = link_table.
+        targetType:
+          type: string
+          description: Alias типа материалов, на который ссылается поле.
+        targetTypeId:
+          type: integer
+          description: Номер типа материалов, на который ссылается поле.
+        targetCatalog:
+          type: object
+          properties:
+            id:
+              type: integer
+              description: Номер раздела-цели.
+            alias:
+              type: string
+              description: Часть адреса раздела-цели.
+            name:
+              type: string
+              description: Название раздела-цели.
+          required:
+            - id
+            - alias
+            - name
+          additionalProperties: false
+      required:
+        - multiple
+      additionalProperties: false
+    CatalogNode:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Номер раздела.
+        alias:
+          type: string
+          description: Часть адреса раздела.
+        name:
+          type: string
+          description: Название раздела.
+        url:
+          type: string
+          description: Адрес раздела от корня сайта.
+        level:
+          type: integer
+          description: "Глубина раздела в дереве: у сервера сайта - 0."
+        materialType:
+          type: string
+          description: "Тип материалов раздела: alias из GET /api/structure."
+        template:
+          type: string
+          description: Шаблон, который раздел просит сам.
+        effectiveTemplate:
+          type: string
+          description: Шаблон, которым раздел отдаёт страницу, - свой или унаследованный.
+        hidden:
+          type: boolean
+          description: "Раздел скрыт на сайте: ключа нет, если раздел виден."
+        server:
+          type: boolean
+          description: Раздел является сервером сайта.
+        linkOf:
+          type: integer
+          description: Номер раздела, на который ссылается ссылка.
+        inheritsFields:
+          type: boolean
+          description: Раздел наследует видимость полей у родителя.
+        fieldOverrides:
+          type: array
+          description: Поля, видимость которых раздел задал сам.
+          items:
+            $ref: "#/components/schemas/FieldOverride"
+        recursive:
+          type: boolean
+          description: "Раздел повторяется в дереве: ниже его подразделов нет."
+        children:
+          type: array
+          description: Подразделы раздела.
+          items:
+            $ref: "#/components/schemas/CatalogNode"
+      required:
+        - id
+        - alias
+        - name
+        - url
+        - level
+        - children
+      additionalProperties: false
+    FieldOverride:
+      type: object
+      properties:
+        field:
+          type: string
+          description: Имя поля.
+        effect:
+          enum:
+            - hidden
+            - shown
+          description: Поле скрыли или показали в этом разделе.
+      required:
+        - field
+        - effect
+      additionalProperties: false
+    SiteInfo:
+      type: object
+      properties:
+        cmsVersion:
+          type:
+            - string
+            - "null"
+          description: Версия ядра сайта.
+        generated:
+          type: string
+          description: Дата и время сборки схемы, ISO 8601.
+        servers:
+          type: array
+          description: "Серверы сайта: под корнем дерева стоят они."
+          items:
+            $ref: "#/components/schemas/Server"
+      required:
+        - cmsVersion
+        - generated
+        - servers
+      additionalProperties: false
+    EntityRow:
+      type: object
+      description: "Строка таблицы такой, какой её отдаёт Doctrine: колонки в camelCase, связи - объектами с id. Набор ключей зависит от таблицы, её поля описывает GET /api/structure."
+      additionalProperties: true
+    SpecText:
+      type: string
+      description: Документ OpenAPI 3.1 текстом YAML.
+    Ping:
+      type: object
+      properties:
+        response:
+          type: boolean
+          description: "Всегда true: данных у адреса нет, по нему проверяют, что маршруты /api живы."
+      required:
+        - response
+      additionalProperties: false
+    TokenResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/TokenData"
+          description: Токен и срок его жизни.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    UserAuthResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Логин и пароль подошли.
+        user_token:
+          type: string
+          description: Токен сеанса back office. Для запросов к API берут токен из POST /api/getToken.
+        user:
+          $ref: "#/components/schemas/BoUser"
+          description: Пользователь и его права.
+      required:
+        - success
+        - user_token
+        - user
+      additionalProperties: false
+    Structure:
+      type: object
+      properties:
+        about:
+          type: string
+          description: Что описывает схема.
+        generatedBy:
+          type: string
+          description: Класс, который её собрал.
+        sources:
+          type: object
+          description: Раздел схемы => класс ядра или файл, откуда его берут.
+          additionalProperties: true
+        howToRead:
+          type: object
+          properties:
+            materialTypes:
+              type: string
+              description: Как читать типы материалов.
+            catalogs:
+              type: string
+              description: Как читать дерево разделов.
+            writable:
+              type: string
+              description: Какие поля принимают запись.
+            service:
+              type: string
+              description: Какие поля ведёт ядро.
+            adminOnly:
+              type: string
+              description: Какие поля доступны только администратору.
+            system:
+              type: string
+              description: Какие поля созданы ядром.
+            storage:
+              type: string
+              description: Где лежат значения полей.
+            link:
+              type: string
+              description: Как устроены поля-ссылки.
+            input:
+              type: string
+              description: В каком виде присылать значение.
+            options:
+              type: string
+              description: Какие значения принимает поле "Выбор".
+            editor:
+              type: string
+              description: Какой редактор открывает поле в back office.
+            fieldOverrides:
+              type: string
+              description: Как раздел меняет видимость полей.
+          required:
+            - materialTypes
+            - catalogs
+            - writable
+            - service
+            - adminOnly
+            - system
+            - storage
+            - link
+            - input
+            - options
+            - editor
+            - fieldOverrides
+          additionalProperties: false
+        site:
+          $ref: "#/components/schemas/SiteInfo"
+          description: Версия ядра, время сборки схемы и серверы сайта.
+        materialTypes:
+          type: array
+          description: Все типы материалов сайта с их полями.
+          items:
+            $ref: "#/components/schemas/MaterialType"
+        catalogs:
+          type: array
+          description: Дерево разделов от корня сайта.
+          items:
+            $ref: "#/components/schemas/CatalogNode"
+      required:
+        - about
+        - generatedBy
+        - sources
+        - howToRead
+        - site
+        - materialTypes
+        - catalogs
+      additionalProperties: false
+    StructureTypes:
+      type: object
+      properties:
+        about:
+          type: string
+          description: Что описывает ответ и где полная схема.
+        materialTypes:
+          type: array
+          description: Типы материалов сайта с их полями.
+          items:
+            $ref: "#/components/schemas/MaterialType"
+      required:
+        - about
+        - materialTypes
+      additionalProperties: false
+    StructureCatalogs:
+      type: object
+      properties:
+        about:
+          type: string
+          description: Что описывает ответ и где полная схема.
+        catalogs:
+          type: array
+          description: Дерево разделов от корня сайта.
+          items:
+            $ref: "#/components/schemas/CatalogNode"
+      required:
+        - about
+        - catalogs
+      additionalProperties: false
+    CatalogListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        catalog:
+          $ref: "#/components/schemas/Catalog"
+          description: "Раздел, чьи подразделы перечисляют: без parent это корень сайта."
+        total:
+          type: integer
+          description: Сколько разделов в ответе.
+        skipped:
+          type: integer
+          description: "Сколько разделов скрыли: на них нет права."
+        data:
+          type: array
+          description: Подразделы в их порядке.
+          items:
+            $ref: "#/components/schemas/Section"
+      required:
+        - success
+        - catalog
+        - total
+        - skipped
+        - data
+      additionalProperties: false
+    CatalogGetResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/SectionDetailed"
+          description: Раздел со значениями полей и списком подразделов.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    SectionResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/SectionFull"
+          description: Раздел после изменения.
+        message:
+          type: string
+          description: Что сделали, человеческим языком.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    SectionOrderResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/SectionOrdered"
+          description: Передвинутый раздел и его соседи.
+        message:
+          type: string
+          description: Что сделали, человеческим языком.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    SectionDeleteResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        deleted:
+          type: integer
+          description: Номер удалённого раздела.
+        removed:
+          type: array
+          description: Все разделы, которые ушли вместе с ним.
+          items:
+            $ref: "#/components/schemas/SectionSummary"
+        message:
+          type: string
+          description: Что сделали, человеческим языком.
+      required:
+        - success
+        - deleted
+        - removed
+        - message
+      additionalProperties: false
+    CatalogCreateDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        parent:
+          $ref: "#/components/schemas/Catalog"
+          description: Раздел, где создали бы подраздел.
+        will_create:
+          $ref: "#/components/schemas/WillCreate"
+          description: Каким был бы новый раздел.
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - parent
+        - will_create
+        - message
+      additionalProperties: false
+    SectionChangesDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        data:
+          $ref: "#/components/schemas/SectionFull"
+          description: Раздел до изменения.
+        changes:
+          type: array
+          description: "Что изменится: поле, его название, было и станет."
+          items:
+            $ref: "#/components/schemas/Change"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - data
+        - changes
+        - message
+      additionalProperties: false
+    SectionOrderDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        data:
+          $ref: "#/components/schemas/Section"
+          description: "Раздел до изменения: соседям он ещё не изменился."
+        changes:
+          type: array
+          description: Какие порядковые номера поменялись бы местами.
+          items:
+            $ref: "#/components/schemas/Change"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - data
+        - changes
+        - message
+      additionalProperties: false
+    CatalogCopyDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        will_create:
+          $ref: "#/components/schemas/WillCopy"
+          description: Какой была бы копия раздела.
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - will_create
+        - message
+      additionalProperties: false
+    SectionDeleteDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        will_delete:
+          type: array
+          description: Что ушло бы вместе с разделом.
+          items:
+            $ref: "#/components/schemas/SectionSummary"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - will_delete
+        - message
+      additionalProperties: false
+    MaterialListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        total:
+          type: integer
+          description: Сколько материалов всего подходит под запрос.
+        page:
+          type: integer
+          description: Какая страница списка отдана.
+        items_per_page:
+          type: integer
+          description: Сколько строк на странице.
+        data:
+          type: array
+          description: Материалы страницы.
+          items:
+            $ref: "#/components/schemas/Material"
+      required:
+        - success
+        - total
+        - page
+        - items_per_page
+        - data
+      additionalProperties: false
+    MaterialGetResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/MaterialFull"
+          description: Материал со значениями полей.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    MaterialResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        data:
+          $ref: "#/components/schemas/MaterialFull"
+          description: Материал после изменения.
+        message:
+          type: string
+          description: Что сделали, человеческим языком.
+      required:
+        - success
+        - data
+      additionalProperties: false
+    MaterialDeleteResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        deleted:
+          type: integer
+          description: Номер удалённого материала.
+        message:
+          type: string
+          description: Что сделали, человеческим языком.
+      required:
+        - success
+        - deleted
+        - message
+      additionalProperties: false
+    MaterialCreateDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        catalog:
+          $ref: "#/components/schemas/Catalog"
+          description: Раздел, где создали бы материал.
+        changes:
+          type: array
+          description: Какие значения получились бы в полях.
+          items:
+            $ref: "#/components/schemas/Change"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - catalog
+        - changes
+        - message
+      additionalProperties: false
+    MaterialDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        data:
+          $ref: "#/components/schemas/Material"
+          description: Материал до изменения.
+        changes:
+          type: array
+          description: Что изменится в полях.
+          items:
+            $ref: "#/components/schemas/Change"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - data
+        - changes
+        - message
+      additionalProperties: false
+    MaterialCopyDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        data:
+          $ref: "#/components/schemas/Material"
+          description: Материал, который копируют.
+        catalog:
+          $ref: "#/components/schemas/Catalog"
+          description: Раздел, где появилась бы копия.
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - data
+        - catalog
+        - message
+      additionalProperties: false
+    MaterialDeleteDryRun:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен, но ничего не записано.
+        dry_run:
+          type: boolean
+          description: "Всегда true: изменения только описаны."
+        will_delete:
+          type: array
+          description: Материал, который удалили бы.
+          items:
+            $ref: "#/components/schemas/Material"
+        message:
+          type: string
+          description: Почему ничего не записано.
+      required:
+        - success
+        - dry_run
+        - will_delete
+        - message
+      additionalProperties: false
+    EntityResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          description: Запрос выполнен.
+        total:
+          type: integer
+          description: Сколько строк в таблице.
+        data:
+          type: array
+          description: Строки таблицы на текущей странице.
+          items:
+            $ref: "#/components/schemas/EntityRow"
+      required:
+        - success
+        - total
+        - data
+      additionalProperties: false
+  responses:
+    UnauthorizedResponse:
+      description: Токена нет, он просрочен или подписан другим ключом.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            getCatalogWithoutToken:
+              $ref: "#/components/examples/get-catalog-without-token"
+    ForbiddenResponse:
+      description: "У пользователя токена нет нужных прав: на вход в back office, на группу API или на раздел."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            getEntityAdminOnly:
+              $ref: "#/components/examples/get-entity-admin-only"
+    NotFoundResponse:
+      description: "Объект не найден: нет такого раздела, материала или таблицы."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            getCatalogGet404:
+              $ref: "#/components/examples/get-catalog-get-404"
+    InvalidValuesResponse:
+      description: Значения полей не прошли проверку ядром. В errors - сообщение по имени параметра.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/FieldError"
+          examples:
+            postCatalogCreateOccupiedAlias:
+              $ref: "#/components/examples/post-catalog-create-occupied-alias"
+    TooManyRequestsResponse:
+      description: "Слишком много запросов с этого адреса: срабатывает ограничение api_rate_limit или лимит входов."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServerErrorResponse:
+      description: "Сбой сайта: исключение ядра, которое не относится к ошибкам значений."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  examples:
+    get-api:
+      description: GET /api - без токена, ответ 200
+      value:
+        response: true
+    get-catalog-broken-token:
+      description: GET /api/catalog - с неправильным токеном, ответ 401
+      value:
+        success: false
+        error:
+          message: "Ошибка авторизации: Syntax error, malformed JSON"
+    get-catalog-get:
+      description: GET /api/catalog/get - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 4
+          alias: spec-news
+          name: Новости
+          url: /spec-news/
+          full_url: http://localhost:8090/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-4-3
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 1
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+          children:
+            - id: 6
+              alias: spec-year
+              name: 2026 год
+              url: /spec-news/spec-year/
+              full_url: http://localhost:8090/spec-news/spec-year/
+              tree_path: /root/item-3-1/item-2-2/item-4-3/item-6-5
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/spec-news/spec-year/
+              parent:
+                id: 4
+                alias: spec-news
+                name: Новости
+                url: /spec-news/
+                full_url: http://localhost:8090/spec-news/
+                tree_path: /root/item-3-1/item-2-2/item-4-3
+                material_type: materials
+                preview_url: http://localhost:8090/_preview_/spec-news/
+                parent:
+                  id: 2
+                  alias: default
+                  name: default
+                  url: /
+                  full_url: http://localhost:8090/
+                  tree_path: /root/item-3-1/item-2-2
+                  material_type: materials
+                  preview_url: http://localhost:8090/_preview_/
+                  parent:
+                    id: 0
+                    alias: ""
+                    name: root
+                    url: /
+                    full_url: http://
+                    tree_path: /root
+                    material_type: null
+                    preview_url: null
+                    parent: null
+              template: null
+              hidden: false
+              is_server: false
+              is_link: false
+              tag: 1
+              dat: "2026-01-15 10:20:30"
+              autoalias: false
+              autoalias_type: null
+              inherits_permissions: true
+    get-catalog-get-404:
+      description: GET /api/catalog/get - с токеном, ответ 404
+      value:
+        success: false
+        error:
+          message: Раздел с id=999999999 не найден
+    get-catalog-get-by-path:
+      description: GET /api/catalog - с токеном, ответ 200
+      value:
+        success: true
+        catalog:
+          id: 4
+          alias: spec-news
+          name: Новости
+          url: /spec-news/
+          full_url: http://localhost:8090/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-4-3
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+        total: 1
+        skipped: 0
+        data:
+          - id: 6
+            alias: spec-year
+            name: 2026 год
+            url: /spec-news/spec-year/
+            full_url: http://localhost:8090/spec-news/spec-year/
+            tree_path: /root/item-3-1/item-2-2/item-4-3/item-6-5
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/spec-year/
+            parent:
+              id: 4
+              alias: spec-news
+              name: Новости
+              url: /spec-news/
+              full_url: http://localhost:8090/spec-news/
+              tree_path: /root/item-3-1/item-2-2/item-4-3
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/spec-news/
+              parent:
+                id: 2
+                alias: default
+                name: default
+                url: /
+                full_url: http://localhost:8090/
+                tree_path: /root/item-3-1/item-2-2
+                material_type: materials
+                preview_url: http://localhost:8090/_preview_/
+                parent:
+                  id: 0
+                  alias: ""
+                  name: root
+                  url: /
+                  full_url: http://
+                  tree_path: /root
+                  material_type: null
+                  preview_url: null
+                  parent: null
+            template: null
+            hidden: false
+            is_server: false
+            is_link: false
+            tag: 1
+            dat: "2026-01-15 10:20:30"
+            autoalias: false
+            autoalias_type: null
+            inherits_permissions: true
+    get-catalog-list:
+      description: GET /api/catalog/list - с токеном, ответ 200
+      value:
+        success: true
+        catalog:
+          id: 2
+          alias: default
+          name: default
+          url: /
+          full_url: http://localhost:8090/
+          tree_path: /root/item-3-1/item-2-2
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/
+          parent:
+            id: 0
+            alias: ""
+            name: root
+            url: /
+            full_url: http://
+            tree_path: /root
+            material_type: null
+            preview_url: null
+            parent: null
+        total: 0
+        skipped: 0
+        data: []
+    get-catalog-servers:
+      description: GET /api/catalog - с токеном, ответ 200
+      value:
+        success: true
+        catalog:
+          id: 0
+          alias: ""
+          name: root
+          url: /
+          full_url: http://
+          tree_path: /root
+          material_type: null
+          preview_url: null
+          parent: null
+        total: 1
+        skipped: 0
+        data:
+          - id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+            template: null
+            hidden: false
+            is_server: true
+            is_link: false
+            tag: 1
+            dat: "2026-01-15 10:20:30"
+            autoalias: false
+            autoalias_type: null
+            inherits_permissions: true
+    get-catalog-without-token:
+      description: GET /api/catalog - без токена, ответ 401
+      value:
+        success: false
+        error:
+          message: "Ошибка авторизации: не передан токен"
+    get-entity-404:
+      description: GET /api/entity/no_such_table - с токеном, ответ 404
+      value:
+        success: false
+        error:
+          message: Объект "no_such_table" не найден
+    get-entity-admin-only:
+      description: GET /api/entity/users - с токеном, ответ 403
+      value:
+        success: false
+        error:
+          message: Недостаточно полномочий
+    get-entity-materials:
+      description: GET /api/entity/materials - с токеном, ответ 200
+      value:
+        success: true
+        total: 2
+        data:
+          - id: 10
+            tag: 1
+            idcat:
+              id: 4
+              preview: null
+            dat: "2026-01-15 10:20:30"
+            datUpdate: "2026-01-15 10:20:30"
+            name: Черновик
+            type: 1
+            autor:
+              id: 1
+              idcat: null
+              dat: null
+              datUpdate: null
+              type: null
+              autor: null
+              alias: null
+              section: null
+            alias: spec-draft-mat
+            section:
+              id: 4
+              preview: null
+            metaTitle: null
+            metaKeywords: null
+            metaDescription: null
+            text: Материал не опубликован.
+            short: null
+            pic: null
+    get-entity-sections:
+      description: GET /api/entity/section - с токеном, ответ 200
+      value:
+        success: true
+        total: 4
+        data:
+          - id: 2
+            nodes: []
+            tag: 1
+            name: default
+            tablename: default
+            type: 7
+            template: ""
+            templatedir: themes/default
+            inheritfields: true
+            typ: 1
+            dat: "2026-01-15 10:20:30"
+            hidden: false
+            isServer: true
+            preview: null
+            metaTitle: ""
+            metaKeywords: ""
+            metaDescription: ""
+            pic: ""
+            visualConstructor: null
+    get-material-get:
+      description: GET /api/material/get - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 9
+          alias: spec-holiday
+          name: Новый год
+          type: materials
+          published: true
+          url: /spec-news/spec-holiday
+          full_url: http://localhost:8090/spec-news/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 1
+            name: Новый год
+            alias: spec-holiday
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал, созданный через API.
+            short: null
+            pic: null
+    get-material-get-404:
+      description: GET /api/material/get - с токеном, ответ 404
+      value:
+        success: false
+        error:
+          message: Материал с id=999999999 не найден
+    get-material-list:
+      description: GET /api/material - с токеном, ответ 200
+      value:
+        success: true
+        total: 1
+        page: 1
+        items_per_page: 5
+        data:
+          - id: 9
+            alias: spec-holiday
+            name: Новый год
+            type: materials
+            published: true
+            url: /spec-news/spec-holiday
+            full_url: http://localhost:8090/spec-news/spec-holiday
+            preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+            dat: "2026-01-15 10:20:30"
+            dat_update: "2026-01-15 12:00:00"
+            catalog:
+              id: 4
+              alias: spec-news
+              name: Новости
+              url: /spec-news/
+              full_url: http://localhost:8090/spec-news/
+              tree_path: /root/item-3-1/item-2-2/item-4-3
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/spec-news/
+              parent:
+                id: 2
+                alias: default
+                name: default
+                url: /
+                full_url: http://localhost:8090/
+                tree_path: /root/item-3-1/item-2-2
+                material_type: materials
+                preview_url: http://localhost:8090/_preview_/
+                parent:
+                  id: 0
+                  alias: ""
+                  name: root
+                  url: /
+                  full_url: http://
+                  tree_path: /root
+                  material_type: null
+                  preview_url: null
+                  parent: null
+    get-material-list-page:
+      description: GET /api/material/list - с токеном, ответ 200
+      value:
+        success: true
+        total: 1
+        page: 1
+        items_per_page: 20
+        data:
+          - id: 9
+            alias: spec-holiday
+            name: Новый год
+            type: materials
+            published: true
+            url: /spec-news/spec-holiday
+            full_url: http://localhost:8090/spec-news/spec-holiday
+            preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+            dat: "2026-01-15 10:20:30"
+            dat_update: "2026-01-15 12:00:00"
+            catalog:
+              id: 4
+              alias: spec-news
+              name: Новости
+              url: /spec-news/
+              full_url: http://localhost:8090/spec-news/
+              tree_path: /root/item-3-1/item-2-2/item-4-3
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/spec-news/
+              parent:
+                id: 2
+                alias: default
+                name: default
+                url: /
+                full_url: http://localhost:8090/
+                tree_path: /root/item-3-1/item-2-2
+                material_type: materials
+                preview_url: http://localhost:8090/_preview_/
+                parent:
+                  id: 0
+                  alias: ""
+                  name: root
+                  url: /
+                  full_url: http://
+                  tree_path: /root
+                  material_type: null
+                  preview_url: null
+                  parent: null
+    get-structure:
+      description: GET /api/structure - без токена, ответ 200
+      value:
+        about: "Схема контента сайта: типы материалов, их поля и дерево разделов. Описывает структуру, а не сами материалы."
+        generatedBy: Cetera\SiteSchema::get() или GET /api/structure
+        sources:
+          типы материалов: Cetera\ObjectDefinition::enum()
+          поля: Cetera\ObjectDefinition::getFields() и Cetera\ObjectField
+          редакторы полей: cms/include/field_editors.php
+          дерево разделов: Cetera\Section::getRoot() и Cetera\Iterator\Catalog\Children
+          серверы: Cetera\Server::enum()
+        howToRead:
+          materialTypes: все типы материалов сайта. Поля в них идут в том же порядке, что и в форме редактирования.
+          catalogs: дерево разделов от корня. В разделе тип материалов указан как materialType.
+          writable: пишите только поля с writable=true. Остальные ядро заполняет само или не показывает в форме.
+          service: "поле ведёт ядро: дата создания, дата изменения, тип публикации, раздел, автор."
+          adminOnly: "поле доступно только администратору: cms/include/action_users.php требует allowAdmin()."
+          system: поле создано ядром (fixed=1), переименовывать и удалять его нельзя.
+          storage: column - значение лежит в колонке таблицы типа; link_table - связи в отдельной таблице linkTable.
+          link: "у поля-ссылки: targetType - на какой тип материалов оно ссылается, targetCatalog - раздел-цель, linkTable - таблица связей."
+          input: в каком виде передавать значение в запросе на сохранение.
+          options: "варианты поля \"Выбор\": писать можно только значение из них."
+          editor: редактор поля из cms/include/field_editors.php - тем же виджетом поле правят в админке.
+          fieldOverrides: видимость поля, заданная для конкретного раздела, если раздел не наследует её от родителя.
+        site:
+          cmsVersion: "3.81.3"
+          generated: "2026-01-15T10:20:30+00:00"
+          servers:
+            - id: 2
+              alias: default
+              name: default
+              default: true
+              templateDir: themes/default
+        materialTypes:
+          - id: 2
+            alias: materials
+            table: materials
+            title: Материалы
+            system: true
+            class: \Cetera\Material
+            usedInCatalogs:
+              - 1
+            fields:
+              - name: tag
+                title: Сортировка
+                kind: integer
+                typeId: 3
+                sort: 1
+                storage: column
+                input: int
+                visible: true
+                writable: true
+                system: true
+                editor: editor_integer_default
+                default: 100
+              - name: name
+                title: Заголовок
+                kind: text
+                typeId: 1
+                sort: 2
+                storage: column
+                input: string
+                visible: true
+                writable: true
+                system: true
+                editor: editor_text_default
+                maxLength: 1024
+              - name: alias
+                title: Alias
+                kind: text
+                typeId: 1
+                sort: 3
+                storage: column
+                input: string
+                visible: true
+                writable: true
+                system: true
+                required: true
+                editor: editor_text_default
+                maxLength: 255
+        catalogs:
+          - id: 2
+            alias: default
+            name: default
+            url: /
+            level: 0
+            materialType: materials
+            effectiveTemplate: default.php
+            server: true
+            inheritsFields: true
+            children: []
+    get-structure-catalogs:
+      description: GET /api/structure/catalogs - без токена, ответ 200
+      value:
+        about: Дерево разделов сайта от корня. Полная схема - GET /api/structure
+        catalogs:
+          - id: 2
+            alias: default
+            name: default
+            url: /
+            level: 0
+            materialType: materials
+            effectiveTemplate: default.php
+            server: true
+            inheritsFields: true
+            children: []
+    get-structure-types:
+      description: GET /api/structure/types - без токена, ответ 200
+      value:
+        about: Типы материалов сайта и их поля. Полная схема - GET /api/structure
+        materialTypes:
+          - id: 2
+            alias: materials
+            table: materials
+            title: Материалы
+            system: true
+            class: \Cetera\Material
+            usedInCatalogs:
+              - 1
+            fields:
+              - name: tag
+                title: Сортировка
+                kind: integer
+                typeId: 3
+                sort: 1
+                storage: column
+                input: int
+                visible: true
+                writable: true
+                system: true
+                editor: editor_integer_default
+                default: 100
+              - name: name
+                title: Заголовок
+                kind: text
+                typeId: 1
+                sort: 2
+                storage: column
+                input: string
+                visible: true
+                writable: true
+                system: true
+                editor: editor_text_default
+                maxLength: 1024
+              - name: alias
+                title: Alias
+                kind: text
+                typeId: 1
+                sort: 3
+                storage: column
+                input: string
+                visible: true
+                writable: true
+                system: true
+                required: true
+                editor: editor_text_default
+                maxLength: 255
+    post-catalog-copy:
+      description: POST /api/catalog/copy - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 8
+          alias: spec-news
+          name: Новости
+          url: /spec-partners/spec-news/
+          full_url: http://localhost:8090/spec-partners/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-5-4/item-8-6
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-partners/spec-news/
+          parent:
+            id: 5
+            alias: spec-partners
+            name: Партнёры
+            url: /spec-partners/
+            full_url: http://localhost:8090/spec-partners/
+            tree_path: /root/item-3-1/item-2-2/item-5-4
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-partners/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 2
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Копия раздела создана
+    post-catalog-create:
+      description: POST /api/catalog/create - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 4
+          alias: spec-news
+          name: Новости
+          url: /spec-news/
+          full_url: http://localhost:8090/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-4-3
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Раздел создан
+    post-catalog-create-admin-param:
+      description: POST /api/catalog/create - с токеном, ответ 422
+      value:
+        success: false
+        errors:
+          permissions: Права групп на раздел выдаёт администратор в back office
+        error:
+          message: Значения полей не прошли проверку
+    post-catalog-create-child:
+      description: POST /api/catalog/create - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 6
+          alias: spec-year
+          name: 2026 год
+          url: /spec-news/spec-year/
+          full_url: http://localhost:8090/spec-news/spec-year/
+          tree_path: /root/item-3-1/item-2-2/item-4-3/item-6-5
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-year/
+          parent:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Раздел создан
+    post-catalog-create-dry-run:
+      description: POST /api/catalog/create - с токеном, ответ 200
+      value:
+        success: true
+        dry_run: true
+        parent:
+          id: 4
+          alias: spec-news
+          name: Новости
+          url: /spec-news/
+          full_url: http://localhost:8090/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-4-3
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+        will_create:
+          name: Раздел без записи
+          alias: spec-draft
+          typ: 1
+          link: 0
+          autoalias: 0
+          server: 0
+        message: "Раздел создан не будет: в запросе dry_run"
+    post-catalog-create-occupied-alias:
+      description: POST /api/catalog/create - с токеном, ответ 422
+      value:
+        success: false
+        errors:
+          alias: Раздел уже существует "spec-news"
+        error:
+          message: Раздел уже существует "spec-news"
+    post-catalog-create-partners:
+      description: POST /api/catalog/create - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 5
+          alias: spec-partners
+          name: Партнёры
+          url: /spec-partners/
+          full_url: http://localhost:8090/spec-partners/
+          tree_path: /root/item-3-1/item-2-2/item-5-4
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-partners/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 2
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Раздел создан
+    post-catalog-delete:
+      description: POST /api/catalog/delete - с токеном, ответ 200
+      value:
+        success: true
+        deleted: 8
+        removed:
+          - id: 8
+            name: Новости
+            alias: spec-news
+            url: /spec-partners/spec-news/
+            is_link: false
+            materials: 0
+            drafts: 0
+            subsections: 0
+        message: Раздел удалён вместе с подразделами и материалами
+    post-catalog-delete-dry-run:
+      description: POST /api/catalog/delete - с токеном, ответ 200
+      value:
+        success: true
+        dry_run: true
+        will_delete:
+          - id: 8
+            name: Новости
+            alias: spec-news
+            url: /spec-partners/spec-news/
+            is_link: false
+            materials: 0
+            drafts: 0
+            subsections: 0
+        message: "Раздел удалён не будет: в запросе dry_run"
+    post-catalog-move:
+      description: POST /api/catalog/move - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 6
+          alias: spec-year
+          name: Архив 2026
+          url: /spec-partners/spec-year/
+          full_url: http://localhost:8090/spec-partners/spec-year/
+          tree_path: /root/item-3-1/item-2-2/item-5-4/item-6-5
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-partners/spec-year/
+          parent:
+            id: 5
+            alias: spec-partners
+            name: Партнёры
+            url: /spec-partners/
+            full_url: http://localhost:8090/spec-partners/
+            tree_path: /root/item-3-1/item-2-2/item-5-4
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-partners/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          template: null
+          hidden: true
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Раздел перемещён
+    post-catalog-move-unknown-destination:
+      description: POST /api/catalog/move - с токеном, ответ 422
+      value:
+        success: false
+        errors:
+          parent: Раздел по пути "net-takogo-razdela" не найден
+        error:
+          message: Значения полей не прошли проверку
+    post-catalog-order:
+      description: POST /api/catalog/order - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 5
+          alias: spec-partners
+          name: Партнёры
+          url: /spec-partners/
+          full_url: http://localhost:8090/spec-partners/
+          tree_path: /root/item-3-1/item-2-2/item-5-4
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-partners/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+          template: null
+          hidden: false
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          neighbours:
+            - id: 5
+              name: Партнёры
+              tag: 1
+              hidden: 0
+            - id: 4
+              name: Новости
+              tag: 2
+              hidden: 0
+        message: Раздел передвинут вверх
+    post-catalog-order-bad-direction:
+      description: POST /api/catalog/order - с токеном, ответ 422
+      value:
+        success: false
+        errors:
+          direction: Раздел двигают вверх (up) или вниз (down)
+        error:
+          message: Значения полей не прошли проверку
+    post-catalog-update:
+      description: POST /api/catalog/update - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 6
+          alias: spec-year
+          name: Архив 2026
+          url: /spec-news/spec-year/
+          full_url: http://localhost:8090/spec-news/spec-year/
+          tree_path: /root/item-3-1/item-2-2/item-4-3/item-6-5
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-year/
+          parent:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          template: null
+          hidden: true
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        message: Раздел изменён
+    post-catalog-update-dry-run:
+      description: POST /api/catalog/update - с токеном, ответ 200
+      value:
+        success: true
+        dry_run: true
+        data:
+          id: 6
+          alias: spec-year
+          name: Архив 2026
+          url: /spec-news/spec-year/
+          full_url: http://localhost:8090/spec-news/spec-year/
+          tree_path: /root/item-3-1/item-2-2/item-4-3/item-6-5
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-year/
+          parent:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          template: null
+          hidden: true
+          is_server: false
+          is_link: false
+          tag: 1
+          dat: "2026-01-15 10:20:30"
+          autoalias: false
+          autoalias_type: null
+          inherits_permissions: true
+          subsections: 0
+          materials: 0
+          drafts: 0
+          fields:
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            pic: null
+        changes:
+          - field: name
+            title: Название
+            from: Архив 2026
+            to: Архив
+        message: "Раздел изменён не будет: в запросе dry_run"
+    post-get-token:
+      description: POST /api/getToken - без токена, ответ 200
+      value:
+        success: true
+        data:
+          token: eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwOTAiLCJzdWIiOiIyIiwianRpIjoiMDEyMzQ1Njc4OWFiY2RlZiIsJmlhdCI6MTc2ODQ1MjgzMCwiZXhwIjoxNzY4NDU2NDMwfQ.demo-signature
+          token_id: 0123456789abcdef
+          expires_in: 86400
+    post-get-token-wrong-password:
+      description: POST /api/getToken - без токена, ответ 401
+      value:
+        success: false
+        error:
+          message: Неправильный логин или пароль
+    post-material-copy:
+      description: POST /api/material/copy - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 11
+          alias: spec-holiday
+          name: Новый год 2026
+          type: materials
+          published: true
+          url: /spec-news/spec-holiday
+          full_url: http://localhost:8090/spec-news/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 2
+            name: Новый год 2026
+            alias: spec-holiday
+            meta_title: ""
+            meta_keywords: ""
+            meta_description: ""
+            text: Материал, созданный через API.
+            short: ""
+            pic: ""
+        message: Копия материала создана
+    post-material-create:
+      description: POST /api/material/create - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 9
+          alias: spec-holiday
+          name: Новый год
+          type: materials
+          published: true
+          url: /spec-news/spec-holiday
+          full_url: http://localhost:8090/spec-news/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 1
+            name: Новый год
+            alias: spec-holiday
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал, созданный через API.
+            short: null
+            pic: null
+        message: Материал создан
+    post-material-create-bad-alias:
+      description: POST /api/material/create - с токеном, ответ 422
+      value:
+        success: false
+        errors:
+          alias: Alias может содержать латинские буквы, цифры, дефис, подчёркивание и точку
+        error:
+          message: Значения полей не прошли проверку
+    post-material-create-draft:
+      description: POST /api/material/create - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 10
+          alias: spec-draft-mat
+          name: Черновик
+          type: materials
+          published: false
+          url: /spec-news/spec-draft-mat
+          full_url: http://localhost:8090/spec-news/spec-draft-mat
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-draft-mat
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 1
+            name: Черновик
+            alias: spec-draft-mat
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал не опубликован.
+            short: null
+            pic: null
+        message: Материал создан
+    post-material-create-dry-run:
+      description: POST /api/material/create - с токеном, ответ 200
+      value:
+        success: true
+        dry_run: true
+        catalog:
+          id: 4
+          alias: spec-news
+          name: Новости
+          url: /spec-news/
+          full_url: http://localhost:8090/spec-news/
+          tree_path: /root/item-3-1/item-2-2/item-4-3
+          material_type: materials
+          preview_url: http://localhost:8090/_preview_/spec-news/
+          parent:
+            id: 2
+            alias: default
+            name: default
+            url: /
+            full_url: http://localhost:8090/
+            tree_path: /root/item-3-1/item-2-2
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/
+            parent:
+              id: 0
+              alias: ""
+              name: root
+              url: /
+              full_url: http://
+              tree_path: /root
+              material_type: null
+              preview_url: null
+              parent: null
+        changes:
+          - field: name
+            title: Заголовок
+            from: null
+            to: Материал без записи
+          - field: alias
+            title: Alias
+            from: null
+            to: spec-dry-mat
+          - field: catalog_id
+            title: Раздел
+            from: null
+            to: 4
+          - field: publish
+            title: Публикация
+            from: черновик
+            to: опубликован
+          - field: autor
+            title: Автор
+            from: null
+            to: 1
+        message: "Материал создан не будет: в запросе dry_run"
+    post-material-delete:
+      description: POST /api/material/delete - с токеном, ответ 200
+      value:
+        success: true
+        deleted: 9
+        message: Материал удалён
+    post-material-move:
+      description: POST /api/material/move - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 9
+          alias: spec-holiday
+          name: Новый год 2026
+          type: materials
+          published: true
+          url: /spec-partners/spec-year/spec-holiday
+          full_url: http://localhost:8090/spec-partners/spec-year/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-partners/spec-year/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 6
+            alias: spec-year
+            name: Архив 2026
+            url: /spec-partners/spec-year/
+            full_url: http://localhost:8090/spec-partners/spec-year/
+            tree_path: /root/item-3-1/item-2-2/item-5-4/item-6-5
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-partners/spec-year/
+            parent:
+              id: 5
+              alias: spec-partners
+              name: Партнёры
+              url: /spec-partners/
+              full_url: http://localhost:8090/spec-partners/
+              tree_path: /root/item-3-1/item-2-2/item-5-4
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/spec-partners/
+              parent:
+                id: 2
+                alias: default
+                name: default
+                url: /
+                full_url: http://localhost:8090/
+                tree_path: /root/item-3-1/item-2-2
+                material_type: materials
+                preview_url: http://localhost:8090/_preview_/
+                parent:
+                  id: 0
+                  alias: ""
+                  name: root
+                  url: /
+                  full_url: http://
+                  tree_path: /root
+                  material_type: null
+                  preview_url: null
+                  parent: null
+          fields:
+            tag: 1
+            name: Новый год 2026
+            alias: spec-holiday
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал, созданный через API.
+            short: null
+            pic: null
+        message: Материал перемещён
+    post-material-publish:
+      description: POST /api/material/publish - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 10
+          alias: spec-draft-mat
+          name: Черновик
+          type: materials
+          published: true
+          url: /spec-news/spec-draft-mat
+          full_url: http://localhost:8090/spec-news/spec-draft-mat
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-draft-mat
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 1
+            name: Черновик
+            alias: spec-draft-mat
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал не опубликован.
+            short: null
+            pic: null
+        message: Материал опубликован
+    post-material-update:
+      description: POST /api/material/update - с токеном, ответ 200
+      value:
+        success: true
+        data:
+          id: 9
+          alias: spec-holiday
+          name: Новый год 2026
+          type: materials
+          published: true
+          url: /spec-news/spec-holiday
+          full_url: http://localhost:8090/spec-news/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+          fields:
+            tag: 1
+            name: Новый год 2026
+            alias: spec-holiday
+            meta_title: null
+            meta_keywords: null
+            meta_description: null
+            text: Материал, созданный через API.
+            short: null
+            pic: null
+        message: Материал изменён
+    post-material-update-dry-run:
+      description: POST /api/material/update - с токеном, ответ 200
+      value:
+        success: true
+        dry_run: true
+        data:
+          id: 9
+          alias: spec-holiday
+          name: Новый год 2026
+          type: materials
+          published: true
+          url: /spec-news/spec-holiday
+          full_url: http://localhost:8090/spec-news/spec-holiday
+          preview_url: http://localhost:8090/_preview_/spec-news/spec-holiday
+          dat: "2026-01-15 10:20:30"
+          dat_update: "2026-01-15 12:00:00"
+          catalog:
+            id: 4
+            alias: spec-news
+            name: Новости
+            url: /spec-news/
+            full_url: http://localhost:8090/spec-news/
+            tree_path: /root/item-3-1/item-2-2/item-4-3
+            material_type: materials
+            preview_url: http://localhost:8090/_preview_/spec-news/
+            parent:
+              id: 2
+              alias: default
+              name: default
+              url: /
+              full_url: http://localhost:8090/
+              tree_path: /root/item-3-1/item-2-2
+              material_type: materials
+              preview_url: http://localhost:8090/_preview_/
+              parent:
+                id: 0
+                alias: ""
+                name: root
+                url: /
+                full_url: http://
+                tree_path: /root
+                material_type: null
+                preview_url: null
+                parent: null
+        changes:
+          - field: text
+            title: Редактирование
+            from: Материал, созданный через API.
+            to: Текст без записи
+          - field: name
+            title: Заголовок
+            from: Новый год 2026
+            to: Новый год 2026
+          - field: alias
+            title: Alias
+            from: spec-holiday
+            to: spec-holiday
+          - field: catalog_id
+            title: Раздел
+            from: 4
+            to: 4
+          - field: publish
+            title: Публикация
+            from: опубликован
+            to: опубликован
+        message: "Материал изменён не будет: в запросе dry_run"
+    post-user-auth:
+      description: POST /api/user/auth - без токена, ответ 200
+      value:
+        success: true
+        user_token: 2|0123456789abcdef0123456789abcdef
+        user:
+          id: 1
+          name: AI agent
+          permissions:
+            admin: false
+            adminRootCat: true
+            backOffice: true

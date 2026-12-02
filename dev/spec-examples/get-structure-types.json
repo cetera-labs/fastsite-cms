@@ -1,0 +1,71 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/structure/types",
+        "auth": false
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "about": "Типы материалов сайта и их поля. Полная схема - GET /api/structure",
+            "materialTypes": [
+                {
+                    "id": 2,
+                    "alias": "materials",
+                    "table": "materials",
+                    "title": "Материалы",
+                    "system": true,
+                    "class": "\\Cetera\\Material",
+                    "usedInCatalogs": [
+                        1
+                    ],
+                    "fields": [
+                        {
+                            "name": "tag",
+                            "title": "Сортировка",
+                            "kind": "integer",
+                            "typeId": 3,
+                            "sort": 1,
+                            "storage": "column",
+                            "input": "int",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "editor": "editor_integer_default",
+                            "default": 100
+                        },
+                        {
+                            "name": "name",
+                            "title": "Заголовок",
+                            "kind": "text",
+                            "typeId": 1,
+                            "sort": 2,
+                            "storage": "column",
+                            "input": "string",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "editor": "editor_text_default",
+                            "maxLength": 1024
+                        },
+                        {
+                            "name": "alias",
+                            "title": "Alias",
+                            "kind": "text",
+                            "typeId": 1,
+                            "sort": 3,
+                            "storage": "column",
+                            "input": "string",
+                            "visible": true,
+                            "writable": true,
+                            "system": true,
+                            "required": true,
+                            "editor": "editor_text_default",
+                            "maxLength": 255
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

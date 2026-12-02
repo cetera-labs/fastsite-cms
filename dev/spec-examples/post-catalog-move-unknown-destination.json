@@ -1,0 +1,23 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/catalog/move",
+        "auth": true,
+        "body": {
+            "id": 6,
+            "parent": "net-takogo-razdela"
+        }
+    },
+    "response": {
+        "status": 422,
+        "body": {
+            "success": false,
+            "errors": {
+                "parent": "Раздел по пути \"net-takogo-razdela\" не найден"
+            },
+            "error": {
+                "message": "Значения полей не прошли проверку"
+            }
+        }
+    }
+}

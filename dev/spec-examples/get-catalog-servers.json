@@ -1,0 +1,58 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/catalog",
+        "auth": true
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "catalog": {
+                "id": 0,
+                "alias": "",
+                "name": "root",
+                "url": "/",
+                "full_url": "http://",
+                "tree_path": "/root",
+                "material_type": null,
+                "preview_url": null,
+                "parent": null
+            },
+            "total": 1,
+            "skipped": 0,
+            "data": [
+                {
+                    "id": 2,
+                    "alias": "default",
+                    "name": "default",
+                    "url": "/",
+                    "full_url": "http://localhost:8090/",
+                    "tree_path": "/root/item-3-1/item-2-2",
+                    "material_type": "materials",
+                    "preview_url": "http://localhost:8090/_preview_/",
+                    "parent": {
+                        "id": 0,
+                        "alias": "",
+                        "name": "root",
+                        "url": "/",
+                        "full_url": "http://",
+                        "tree_path": "/root",
+                        "material_type": null,
+                        "preview_url": null,
+                        "parent": null
+                    },
+                    "template": null,
+                    "hidden": false,
+                    "is_server": true,
+                    "is_link": false,
+                    "tag": 1,
+                    "dat": "2026-01-15 10:20:30",
+                    "autoalias": false,
+                    "autoalias_type": null,
+                    "inherits_permissions": true
+                }
+            ]
+        }
+    }
+}

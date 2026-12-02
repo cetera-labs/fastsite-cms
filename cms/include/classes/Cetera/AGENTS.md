@@ -33,6 +33,8 @@
 - Схема контента сайта: `SiteSchema.php` собирает типы материалов, их поля и дерево разделов —
   `GET /api/structure` (`/types`, `/catalogs`, `/download`). Служебные поля ядра и поля админки
   помечены `service` / `adminOnly` и `writable=false`: писать их нельзя.
+- Описание API: корневой `openapi.yaml` (OpenAPI 3.1) собирает `dev/gen-spec.php` по docblock'ам
+  контроллеров `Api/` и примерам из `dev/spec-examples`; `GET /api/spec` отдаёт файл как есть.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
   `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`,
@@ -44,6 +46,7 @@
 - Права проверяют `User::hasRight()`, `allowBackOffice()`, `allowAdmin()`, `allowCat()`,
   `Section::allowAccess()`; список правил — `manifests/rights.json`.
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`.
+- Изменил эндпоинт `Cetera\Api\*` — пересобрать `sh dev/dev.sh spec`; несогласованность ловит `ApiSpecTest`.
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'`
   и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.

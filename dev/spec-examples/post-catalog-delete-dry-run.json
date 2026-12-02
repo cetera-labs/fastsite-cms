@@ -1,0 +1,31 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/catalog/delete",
+        "auth": true,
+        "body": {
+            "id": 8,
+            "dry_run": 1
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "dry_run": true,
+            "will_delete": [
+                {
+                    "id": 8,
+                    "name": "Новости",
+                    "alias": "spec-news",
+                    "url": "/spec-partners/spec-news/",
+                    "is_link": false,
+                    "materials": 0,
+                    "drafts": 0,
+                    "subsections": 0
+                }
+            ],
+            "message": "Раздел удалён не будет: в запросе dry_run"
+        }
+    }
+}

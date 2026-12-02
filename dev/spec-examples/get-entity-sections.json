@@ -1,0 +1,41 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/entity/section",
+        "auth": true,
+        "query": {
+            "page": 1,
+            "items_per_page": 2
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "total": 4,
+            "data": [
+                {
+                    "id": 2,
+                    "nodes": [],
+                    "tag": 1,
+                    "name": "default",
+                    "tablename": "default",
+                    "type": 7,
+                    "template": "",
+                    "templatedir": "themes/default",
+                    "inheritfields": true,
+                    "typ": 1,
+                    "dat": "2026-01-15 10:20:30",
+                    "hidden": false,
+                    "isServer": true,
+                    "preview": null,
+                    "metaTitle": "",
+                    "metaKeywords": "",
+                    "metaDescription": "",
+                    "pic": "",
+                    "visualConstructor": null
+                }
+            ]
+        }
+    }
+}

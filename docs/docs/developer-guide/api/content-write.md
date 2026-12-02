@@ -218,6 +218,8 @@ curl -X POST https://site.example/api/material/update \
   записываемость полей перед тем, как писать значения.
 - [Авторизация в REST API]({{site.baseurl}}/docs/developer-guide/api/authorization.html) — токен, группа
   API, лимит частоты запросов.
+- [Описание API в формате OpenAPI]({{site.baseurl}}/docs/developer-guide/api/openapi.html) — все эти
+  адреса машиночитаемо: параметры, схемы, коды ошибок и примеры по `GET /api/spec`.
 - [Работа с материалами]({{site.baseurl}}/docs/developer-guide/inside/content.html),
   [Работа с разделами]({{site.baseurl}}/docs/developer-guide/inside/sections.html) — те же операции в PHP.
 

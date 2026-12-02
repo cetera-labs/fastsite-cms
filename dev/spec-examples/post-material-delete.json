@@ -1,0 +1,18 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/material/delete",
+        "auth": true,
+        "body": {
+            "id": 9
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "deleted": 9,
+            "message": "Материал удалён"
+        }
+    }
+}

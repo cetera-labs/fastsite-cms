@@ -1,0 +1,31 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/catalog/create",
+        "auth": true,
+        "body": {
+            "parent": 2,
+            "name": "Раздел с правами",
+            "alias": "spec-rights",
+            "permissions": {
+                "2": [
+                    1,
+                    2,
+                    4
+                ]
+            }
+        }
+    },
+    "response": {
+        "status": 422,
+        "body": {
+            "success": false,
+            "errors": {
+                "permissions": "Права групп на раздел выдаёт администратор в back office"
+            },
+            "error": {
+                "message": "Значения полей не прошли проверку"
+            }
+        }
+    }
+}

@@ -41,6 +41,8 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 - **Авторизация API.** Действия `Cetera\Api\*` закрыты по умолчанию: открытый контроллер только то,
   что он сам перечислил в `$publicActions`. Токен выдаёт `POST /api/getToken` (группа `GROUP_API`),
   ключ и лимиты — настройки `api_*` в `.prefs`; подробности — в `docs/docs/developer-guide/api/`.
+- **Описание API.** `openapi.yaml` в корне пакета собирает `dev/gen-spec.php` по коду контроллеров и
+  живым ответам; сайт отдаёт его без токена по `GET /api/spec`, расхождение ловит `tests/Smoke/ApiSpecTest.php`.
 - **Конфиг сайта** — ini-файл `DOCROOT/.prefs` (плюс `.prefs.local` в разработке), читается
   `$application->getVar()`; параметры описаны в `FAQ.txt` и в `manifests/prefs.json`.
 - **Локализация.** исходные строки — на русском (`$translator->_('...')`), переводы в `cms/lang/`.

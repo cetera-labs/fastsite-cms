@@ -1,0 +1,27 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/structure/catalogs",
+        "auth": false
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "about": "Дерево разделов сайта от корня. Полная схема - GET /api/structure",
+            "catalogs": [
+                {
+                    "id": 2,
+                    "alias": "default",
+                    "name": "default",
+                    "url": "/",
+                    "level": 0,
+                    "materialType": "materials",
+                    "effectiveTemplate": "default.php",
+                    "server": true,
+                    "inheritsFields": true,
+                    "children": []
+                }
+            ]
+        }
+    }
+}

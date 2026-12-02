@@ -7,8 +7,8 @@ Docker-окружение, в котором CMS из репозитория с�
 ## Файлы
 
 - `dev.sh` — команды: `up`, `down`, `reset`, `build`, `install`, `test`, `phpstan`, `manifests`,
-  `e2e`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`, `manifests` и `php` аргументы
-  уходят внутрь контейнера.
+  `spec`, `spec-capture`, `e2e`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`,
+  `manifests`, `spec-capture` и `php` аргументы уходят внутрь контейнера.
 - `docker-compose.yml` — `php` (php-fpm), `nginx`, `db` (MariaDB), `mailcatcher`, `memcached`,
   `e2e`. Репозиторий подмонтирован в `/var/www/site/vendor/cetera-labs/cetera-cms`.
 - `php/Dockerfile` — образ php-fpm: официальный `php` плюс расширения боевого образа.
@@ -21,6 +21,9 @@ Docker-окружение, в котором CMS из репозитория с�
 - `bin/api-user.php` — готовит сайт к работе с REST API: пишет `api_jwt_key` в `.prefs` и заводит
   пользователя `agent` (пароль `agent`) в группе API. Запускает `bin/install.sh`.
 - `gen-manifests.php` — справочник CMS для агентов, пишет `manifests/*.json`.
+- `gen-spec.php` — описание REST API: собирает `openapi.yaml` по docblock'ам контроллеров
+  `Cetera\Api\*` и примерам из `spec-examples/`; вывод детерминирован.
+- `spec-examples/` — живые ответы, снятые `spec-capture.php`; их проверяет `tests/Smoke/ApiSpecTest.php`.
 - `release.sh` — выпуск версии: `VERSION`, раздел в `Changelog.txt`, тег, push.
 - `site/composer.json` и `site/AGENTS.md` — что `bin/build.sh` кладёт в корень сайта; `mysql/`,
   `phpstan-stubs/`, `phpstan-bootstrap.php` — зависимости сайта и настройки анализатора.

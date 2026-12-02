@@ -1,0 +1,16 @@
+{
+    "request": {
+        "method": "GET",
+        "path": "/api/entity/no_such_table",
+        "auth": true
+    },
+    "response": {
+        "status": 404,
+        "body": {
+            "success": false,
+            "error": {
+                "message": "Объект \"no_such_table\" не найден"
+            }
+        }
+    }
+}

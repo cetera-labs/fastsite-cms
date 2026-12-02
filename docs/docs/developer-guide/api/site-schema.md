@@ -146,3 +146,5 @@ alias разделов. Если открытая структура нежел�
 подписи задают настройкой `api_jwt_key` в `.prefs`.
 
 Смежные разделы: [Поля материалов и редакторы полей]({{site.baseurl}}/docs/developer-guide/inside/fields.html), [Работа с материалами]({{site.baseurl}}/docs/developer-guide/inside/content.html), [Работа с разделами]({{site.baseurl}}/docs/developer-guide/inside/sections.html).
+
+Все эндпоинты `/api` описаны машиночитаемо — см. [Описание API в формате OpenAPI]({{site.baseurl}}/docs/developer-guide/api/openapi.html).

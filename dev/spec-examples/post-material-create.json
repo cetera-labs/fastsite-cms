@@ -1,0 +1,74 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/material/create",
+        "auth": true,
+        "body": {
+            "catalog": 4,
+            "name": "Новый год",
+            "alias": "spec-holiday",
+            "text": "Материал, созданный через API."
+        }
+    },
+    "response": {
+        "status": 200,
+        "body": {
+            "success": true,
+            "data": {
+                "id": 9,
+                "alias": "spec-holiday",
+                "name": "Новый год",
+                "type": "materials",
+                "published": true,
+                "url": "/spec-news/spec-holiday",
+                "full_url": "http://localhost:8090/spec-news/spec-holiday",
+                "preview_url": "http://localhost:8090/_preview_/spec-news/spec-holiday",
+                "dat": "2026-01-15 10:20:30",
+                "dat_update": "2026-01-15 12:00:00",
+                "catalog": {
+                    "id": 4,
+                    "alias": "spec-news",
+                    "name": "Новости",
+                    "url": "/spec-news/",
+                    "full_url": "http://localhost:8090/spec-news/",
+                    "tree_path": "/root/item-3-1/item-2-2/item-4-3",
+                    "material_type": "materials",
+                    "preview_url": "http://localhost:8090/_preview_/spec-news/",
+                    "parent": {
+                        "id": 2,
+                        "alias": "default",
+                        "name": "default",
+                        "url": "/",
+                        "full_url": "http://localhost:8090/",
+                        "tree_path": "/root/item-3-1/item-2-2",
+                        "material_type": "materials",
+                        "preview_url": "http://localhost:8090/_preview_/",
+                        "parent": {
+                            "id": 0,
+                            "alias": "",
+                            "name": "root",
+                            "url": "/",
+                            "full_url": "http://",
+                            "tree_path": "/root",
+                            "material_type": null,
+                            "preview_url": null,
+                            "parent": null
+                        }
+                    }
+                },
+                "fields": {
+                    "tag": 1,
+                    "name": "Новый год",
+                    "alias": "spec-holiday",
+                    "meta_title": null,
+                    "meta_keywords": null,
+                    "meta_description": null,
+                    "text": "Материал, созданный через API.",
+                    "short": null,
+                    "pic": null
+                }
+            },
+            "message": "Материал создан"
+        }
+    }
+}

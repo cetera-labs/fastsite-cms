@@ -34,6 +34,17 @@ $application->getRouter()->addRoute(\Cetera\ImageTransform::PREFIX,
     ]), 10
 );
 
+// маршрут стоит выше api_main: иначе "spec" попал бы в :controller и API ответил бы 404
+$application->getRouter()->addRoute('api_spec',
+    \Laminas\Router\Http\Segment::factory([
+        'route' => '/api/spec',
+        'defaults' => [
+            'controller' => 'Cetera\Api\IndexController',
+            'action'     => 'spec',
+        ],
+    ]), 30
+);
+
 $application->getRouter()->addRoute('api_token',
     \Laminas\Router\Http\Segment::factory([
         'route' => '/api/getToken',

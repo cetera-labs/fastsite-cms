@@ -1,0 +1,25 @@
+{
+    "request": {
+        "method": "POST",
+        "path": "/api/catalog/create",
+        "auth": true,
+        "body": {
+            "parent": 2,
+            "name": "Двойник",
+            "alias": "spec-news",
+            "typ": "materials"
+        }
+    },
+    "response": {
+        "status": 422,
+        "body": {
+            "success": false,
+            "errors": {
+                "alias": "Раздел уже существует \"spec-news\""
+            },
+            "error": {
+                "message": "Раздел уже существует \"spec-news\""
+            }
+        }
+    }
+}
