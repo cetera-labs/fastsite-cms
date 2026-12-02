@@ -23,6 +23,9 @@
 - Пользователи: `User.php` и `User/` (внешние типы и адаптеры `UserAuthAdapter`, `ExternalUserAuthAdapter`).
 - REST API: `Api/AbstractController.php` (JWT по `api_jwt_key`) и контроллеры `Entity`, `Index`,
   `Structure`, `User`. Маршруты задаёт `cms/fo.php`.
+- Схема контента сайта: `SiteSchema.php` собирает типы материалов, их поля и дерево разделов —
+  `GET /api/structure` (`/types`, `/catalogs`, `/download`). Служебные поля ядра и поля админки
+  помечены `service` / `adminOnly` и `writable=false`: писать их нельзя.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
   `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`,

@@ -25,6 +25,7 @@
 | `SchemaTest` | совпадение БД после установки с `cms/.dbschema/core.xml` — как панель «Repair» |
 | `HttpTest` | фронт-офис, вход в админку, `data_*.php` с параметрами интерфейса |
 | `ManifestsTest` | совпадение `manifests/*.json` с кодом и содержательность данных |
+| `SiteSchemaTest` | схему контента `Cetera\SiteSchema`: отметки `writable`/`service`/`adminOnly` сверены с `types_fields`, дерево разделов без повторов, `/api/structure*` |
 | `AgentsDocsTest` | индекс `AGENTS.md`: ссылки карты ведут на существующие файлы, все файлы в карте, тексты короткие |
 | `ImageFormatsTest`, `MenuHiddenTest`, `SessionGcTest`, `WidgetErrorTest` | проверки по конкретным местам ядра |
 

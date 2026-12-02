@@ -33,6 +33,8 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 - **Точки входа.** `cms/fo.php` — фронт-офис: маршруты `/imagetransform/...`, `/api/entity/...`,
   `/api/...` (контроллеры `Cetera\Api\*`), затем шаблоны активной темы. `cms/index.php` — админка.
   `cms/api.php` — старый JSON API по параметру `mode`. `cms/widget.php` — один виджет через AJAX.
+- **Схема контента.** `Cetera\SiteSchema` отдаёт типы материалов, их поля и дерево разделов через
+  `GET /api/structure`; по ней видно, какие поля вообще можно писать.
 - **Конфиг сайта** — ini-файл `DOCROOT/.prefs` (плюс `.prefs.local` в разработке), читается
   `$application->getVar()`; параметры описаны в `FAQ.txt` и в `manifests/prefs.json`.
 - **Локализация.** исходные строки — на русском (`$translator->_('...')`), переводы в `cms/lang/`.
