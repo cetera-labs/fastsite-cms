@@ -35,6 +35,11 @@
   помечены `service` / `adminOnly` и `writable=false`: писать их нельзя.
 - Описание API: корневой `openapi.yaml` (OpenAPI 3.1) собирает `dev/gen-spec.php` по docblock'ам
   контроллеров `Api/` и примерам из `dev/spec-examples`; `GET /api/spec` отдаёт файл как есть.
+- MCP-сервер: `Mcp/RpcController.php` принимает JSON-RPC на `POST /mcp`, `Mcp/Protocol.php` держит
+  `initialize`/`ping`/`tools/list`/`tools/call`, `Mcp/Tools.php` описывает инструменты и вызывает
+  контроллеры `Api/` внутри процесса (`Mcp/Api.php`), `Mcp/Dev.php` — инструменты разработки по
+  настройке `mcp_dev_tools`. Транспорт без сессий и без SSE: на `GET` — 405, уведомление — `202`
+  пустым телом; ошибку поля инструмент сообщает в результате (`isError`), а не кодом JSON-RPC.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
   `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`,
@@ -47,6 +52,7 @@
   `Section::allowAccess()`; список правил — `manifests/rights.json`.
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`.
 - Изменил эндпоинт `Cetera\Api\*` — пересобрать `sh dev/dev.sh spec`; несогласованность ловит `ApiSpecTest`.
+- Правка инструментов `Mcp/Tools.php` или `Mcp/Dev.php` — правят `docs/docs/developer-guide/api/mcp.md`, проверяет её `tests/Smoke/McpServerTest.php`.
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'`
   и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.

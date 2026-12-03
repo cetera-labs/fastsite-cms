@@ -16,6 +16,9 @@ Playwright 1.58 в контейнере `e2e` (образ `mcr.microsoft.com/pla
 - `tests/backoffice-login.spec.ts` — вход, выход, неверный пароль.
 - `tests/backoffice-sections.spec.ts` — открытие каждого пункта навигации админки.
 - `tests/frontoffice.spec.ts` — главная страница сайта.
+- `shot-server.mjs` — служба снимков для MCP-инструмента `screenshot` (`sh dev/dev.sh shots`): принимает
+  `GET /?url=&width=&height=&full=` и отдаёт PNG, `GET /health` — `ok`. Браузер держит между запросами,
+  страницу открывает с таймаутом и всё равно снимает, адрес берёт только из хостов `ALLOW_HOSTS`.
 
 ## Правила
 

@@ -110,14 +110,14 @@ class Spec
         'catalogList' => [
             'path' => '/api/catalog', 'method' => 'get', 'tag' => 'catalog',
             'action' => 'Catalog::getList', 'ok' => 'get-catalog-servers',
-            'query' => ['parent', 'hidden'],
+            'query' => ['parent', 'hidden', 'detailed'],
             'bad' => ['get-catalog-without-token', 'get-catalog-broken-token'],
             'extra' => ['get-catalog-get-by-path'],
         ],
         'catalogListAlias' => [
             'path' => '/api/catalog/list', 'method' => 'get', 'tag' => 'catalog',
             'action' => 'Catalog::listAction', 'ok' => 'get-catalog-list',
-            'query' => ['parent', 'hidden'],
+            'query' => ['parent', 'hidden', 'detailed'],
             'errors' => ['unauthorized', 'forbidden', 'serverError'],
         ],
         'catalogGet' => [
@@ -170,12 +170,12 @@ class Spec
         'materialList' => [
             'path' => '/api/material', 'method' => 'get', 'tag' => 'material',
             'action' => 'Material::getList', 'ok' => 'get-material-list',
-            'query' => ['catalog', 'type', 'page', 'items_per_page', 'order', 'sort', 'subfolders', 'preview'],
+            'query' => ['catalog', 'type', 'q', 'page', 'items_per_page', 'order', 'sort', 'subfolders', 'preview'],
         ],
         'materialListAlias' => [
             'path' => '/api/material/list', 'method' => 'get', 'tag' => 'material',
             'action' => 'Material::listAction', 'ok' => 'get-material-list-page',
-            'query' => ['catalog', 'type', 'page', 'items_per_page', 'order', 'sort', 'subfolders', 'preview'],
+            'query' => ['catalog', 'type', 'q', 'page', 'items_per_page', 'order', 'sort', 'subfolders', 'preview'],
             'errors' => ['unauthorized', 'forbidden', 'serverError'],
         ],
         'materialGet' => [
@@ -279,6 +279,10 @@ class Spec
             'type' => 'integer', 'enum' => [0, 1],
             'description' => '1 - скрыть раздел, 0 - показать. В списке разделов: 1 оставляет только скрытые, 0 - только видимые.',
         ],
+        'detailed' => [
+            'type' => 'integer', 'enum' => [0, 1],
+            'description' => '1 - добавить к разделам число материалов, черновиков и подразделов и их поля.',
+        ],
         'name' => ['type' => 'string', 'description' => 'Заголовок: имя раздела или название материала.'],
         'alias' => ['type' => 'string', 'description' => 'Часть адреса: латиницей, без слэшей. На одном уровне дерева имя свободно.'],
         'typ' => [
@@ -312,6 +316,11 @@ class Spec
         'sort' => ['type' => 'string', 'enum' => ['asc', 'desc'], 'description' => 'Порядок сортировки: по возрастанию или по убыванию.'],
         'subfolders' => ['type' => 'integer', 'description' => '1 - собрать материалы раздела и всех его подразделов.'],
         'preview' => ['type' => 'integer', 'description' => '1 - отдать черновики: их не видно на сайте, но видно по ссылке предпросмотра.'],
+        'q' => [
+            'type' => 'string',
+            'description' => 'Подстрока в названии, alias, кратком описании или тексте материала. '
+                . 'Регистр не важен, список остаётся постраничным: total считает найденное.',
+        ],
         'dry_run' => [
             'type' => 'integer',
             'description' => '1 - показать, что изменится, и ничего не писать. Ответ тот же, что у записи, кроме самого изменения.',

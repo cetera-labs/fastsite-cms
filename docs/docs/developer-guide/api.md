@@ -22,3 +22,5 @@ has_children: true
   правка, перемещение и публикация материалов и разделов, отчёт `dry_run` без записи.
 - [Описание API в формате OpenAPI]({{site.baseurl}}/docs/developer-guide/api/openapi.html) — машиночитаемое
   описание всех эндпоинтов (`openapi.yaml`), которое сайт отдаёт по `GET /api/spec`.
+- [MCP-сервер для ИИ-агентов]({{site.baseurl}}/docs/developer-guide/api/mcp.html) — адрес `POST /mcp`:
+  инструменты схемы, разделов, материалов и виджетов поверх тех же контроллеров API.

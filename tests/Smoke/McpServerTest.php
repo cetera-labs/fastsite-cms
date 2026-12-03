@@ -1,0 +1,508 @@
+<?php
+namespace Cetera\Tests\Smoke;
+
+use Cetera\Tests\Support\Cms;
+use GuzzleHttp\Client;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * MCP-сервер сайта (CCTM-1633): адрес /mcp, транспорт JSON-RPC и инструменты контента.
+ *
+ * Проверка держит то, на чём стоит работа ИИ-агента: вход по тому же токену, что у REST
+ * API, список инструментов с inputSchema, dry_run перед записью и ошибку поля в результате,
+ * а не кодом протокола. Правила транспорта тоже свои: только POST, уведомление без тела,
+ * версию протокола из заголовка сервер проверяет.
+ *
+ * Тест создаёт разделы и материалы и удаляет их за собой - dev-сайт остаётся как был.
+ */
+final class McpServerTest extends TestCase
+{
+    /** Инструменты, которые сервер показывает всегда */
+    private const CORE_TOOLS = [
+        'get_site_schema', 'list_sections', 'find_materials', 'get_material',
+        'create_material', 'update_material', 'move_section', 'get_widget_docs', 'render_widget',
+    ];
+
+    /** Инструменты разработки: их видно только при включённой настройке mcp_dev_tools */
+    private const DEV_TOOLS = ['seed_demo_content', 'page_html', 'screenshot'];
+
+    /** Токен пользователя agent из группы API */
+    private static ?string $token = null;
+
+    private static int $seq = 0;
+
+    /** Разделы теста: материалы в них уходят вместе с разделом */
+    private array $created = [];
+
+    private function client(): Client
+    {
+        return new Client([
+            'base_uri' => Cms::url(),
+            'http_errors' => false,
+            'allow_redirects' => false,
+            'timeout' => 60,
+        ]);
+    }
+
+    private function token(): string
+    {
+        if (self::$token === null) {
+            $response = $this->client()->post('/api/getToken', [
+                'json' => [
+                    'login'    => getenv('DEV_API_LOGIN') ?: 'agent',
+                    'password' => getenv('DEV_API_PASSWORD') ?: 'agent',
+                ],
+            ]);
+            $data = json_decode((string)$response->getBody(), true);
+
+            $this->assertSame(200, $response->getStatusCode(), 'Пользователь agent не получил токен');
+            self::$token = $data['data']['token'];
+        }
+
+        return self::$token;
+    }
+
+    /**
+     * Сообщение JSON-RPC на /mcp.
+     *
+     * @return array{0:int,1:?array,2:string} код ответа, разобранный ответ и его текст
+     */
+    private function send(array $message, array $headers = [], bool $withToken = true): array
+    {
+        if ($withToken) {
+            $headers['Authorization'] = 'Bearer ' . $this->token();
+        }
+
+        $response = $this->client()->post('/mcp', ['headers' => $headers, 'json' => $message]);
+        $text = (string)$response->getBody();
+        $data = json_decode($text, true);
+
+        return [$response->getStatusCode(), is_array($data) ? $data : null, $text];
+    }
+
+    /**
+     * @return array{0:int,1:?array,2:string}
+     */
+    private function rpc(string $method, array $params = []): array
+    {
+        $message = ['jsonrpc' => '2.0', 'id' => ++self::$seq, 'method' => $method];
+
+        if ($params !== []) {
+            $message['params'] = $params;
+        }
+
+        return $this->send($message);
+    }
+
+    /**
+     * Вызов инструмента: транспорт обязан отработать, иначе тест падает на тексте ответа.
+     *
+     * @return array{0:array,1:string} результат tools/call и текст ответа
+     */
+    private function tool(string $name, array $args): array
+    {
+        [$code, $answer, $text] = $this->rpc('tools/call', ['name' => $name, 'arguments' => $args]);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertIsArray($answer, $text);
+        $this->assertArrayHasKey('result', $answer, 'В ответе нет результата: ' . $text);
+
+        return [$answer['result'], $text];
+    }
+
+    /** Первый сервер сайта: под корнем сайта разделы не создают */
+    private function serverRow(): array
+    {
+        static $row = null;
+
+        if ($row === null) {
+            $response = $this->client()->get('/api/catalog', ['headers' => ['Authorization' => 'Bearer ' . $this->token()]]);
+            $data = json_decode((string)$response->getBody(), true);
+
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertNotEmpty($data['data'], 'На dev-сайте нет серверов: разделам негде стоять');
+
+            $row = $data['data'][0];
+        }
+
+        return $row;
+    }
+
+    private function server(): int
+    {
+        return (int)$this->serverRow()['id'];
+    }
+
+    /** Alias сервера: с него начинаются пути разделов от корня */
+    private function serverAlias(): string
+    {
+        return (string)$this->serverRow()['alias'];
+    }
+
+    /** Создаёт раздел штатным API и записывает его в удаление */
+    private function newSection(string $title): array
+    {
+        $alias = 'mcp-' . substr(md5(uniqid('', true)), 0, 8);
+
+        $response = $this->client()->post('/api/catalog/create', [
+            'headers' => ['Authorization' => 'Bearer ' . $this->token()],
+            'json'    => ['parent' => $this->server(), 'name' => $title, 'alias' => $alias, 'typ' => 'materials'],
+        ]);
+        $data = json_decode((string)$response->getBody(), true);
+
+        $this->assertSame(200, $response->getStatusCode(), (string)$response->getBody());
+        $this->created[] = (int)$data['data']['id'];
+
+        return $data['data'];
+    }
+
+    private function countRows(string $table): int
+    {
+        return (int)Cms::app()->getConn()->fetchOne('SELECT COUNT(*) FROM ' . $table);
+    }
+
+    /**
+     * Имена инструментов из tools/list.
+     *
+     * @return string[]
+     */
+    private function toolNames(): array
+    {
+        [$code, $answer, $text] = $this->rpc('tools/list');
+
+        $this->assertSame(200, $code, $text);
+        $this->assertArrayHasKey('tools', $answer['result'] ?? [], $text);
+
+        return array_column($answer['result']['tools'], 'name');
+    }
+
+    protected function tearDown(): void
+    {
+        // подраздел удаляют раньше родителя: у родителя в поддереве оказался бы чужой узел
+        foreach (array_reverse($this->created) as $id) {
+            $this->client()->post('/api/catalog/delete', [
+                'headers' => ['Authorization' => 'Bearer ' . $this->token()],
+                'json'    => ['id' => $id],
+            ]);
+        }
+        $this->created = [];
+
+        parent::tearDown();
+    }
+
+    public function testInitializeDescribesServer(): void
+    {
+        // константа VERSION появляется, когда тест подключил сайт
+        Cms::app();
+
+        [$code, $answer, $text] = $this->rpc('initialize', [
+            'protocolVersion' => '2025-06-18',
+            'capabilities'    => new \stdClass(),
+            'clientInfo'      => ['name' => 'phpunit', 'version' => '1'],
+        ]);
+
+        $this->assertSame(200, $code, $text);
+        $result = $answer['result'] ?? [];
+        $this->assertSame('2025-06-18', $result['protocolVersion'] ?? null, $text);
+        $this->assertSame('fastsite-cms', $result['serverInfo']['name'] ?? null);
+        $this->assertSame(VERSION, $result['serverInfo']['version'] ?? null, 'Версия ядра в ответе не та');
+        $this->assertFalse($result['capabilities']['tools']['listChanged'] ?? null);
+        $this->assertMatchesRegularExpression('/[а-яё]/iu', (string)($result['instructions'] ?? ''), $text);
+        $this->assertStringContainsString('get_site_schema', (string)$result['instructions']);
+
+        // версию, которой нет среди поддерживаемых, сервер меняет на свою
+        [, $answer, $text] = $this->rpc('initialize', ['protocolVersion' => '1999-01-01']);
+        $this->assertSame('2025-11-25', $answer['result']['protocolVersion'] ?? null, $text);
+
+        // ping отвечает пустым объектом
+        [$code, $answer, $text] = $this->rpc('ping');
+        $this->assertSame(200, $code, $text);
+        $this->assertArrayHasKey('result', $answer, $text);
+    }
+
+    public function testToolsListDescribesEveryTool(): void
+    {
+        [$code, $answer, $text] = $this->rpc('tools/list');
+
+        $this->assertSame(200, $code, $text);
+        $tools = $answer['result']['tools'] ?? [];
+        $names = array_column($tools, 'name');
+
+        foreach (self::CORE_TOOLS as $name) {
+            $this->assertContains($name, $names, 'Сервер не обещает инструмент ' . $name);
+        }
+
+        $byName = array_column($tools, null, 'name');
+
+        foreach ($tools as $tool) {
+            $this->assertNotEmpty($tool['description'] ?? '', 'У инструмента нет описания: ' . json_encode($tool));
+            $this->assertMatchesRegularExpression('/[а-яё]/iu', (string)$tool['description']);
+            $this->assertSame('object', $tool['inputSchema']['type'] ?? null, $tool['name']);
+        }
+
+        // обязательные аргументы и q для поиска - то, на чём держится вызов агента
+        $this->assertSame(['catalog', 'fields'], $byName['create_material']['inputSchema']['required'] ?? []);
+        $this->assertSame(['id'], $byName['update_material']['inputSchema']['required'] ?? []);
+        $this->assertArrayHasKey('q', $byName['find_materials']['inputSchema']['properties'] ?? []);
+        $this->assertArrayHasKey('dry_run', $byName['create_material']['inputSchema']['properties'] ?? []);
+    }
+
+    /**
+     * Инструменты разработки появляются и исчезают вместе с настройкой сайта: на рабочих
+     * сайтах они выключены, поэтому и в tools/list их быть не должно.
+     */
+    public function testDevToolsFollowPreference(): void
+    {
+        $application = Cms::app();
+        $was = $application->getVar('mcp_dev_tools');
+
+        try {
+            $application->setVar('mcp_dev_tools', 0);
+            $names = $this->toolNames();
+
+            foreach (self::DEV_TOOLS as $name) {
+                $this->assertNotContains($name, $names, 'Инструмент разработки виден при mcp_dev_tools=0');
+            }
+
+            [$code, $answer, $text] = $this->rpc('tools/call', ['name' => 'page_html', 'arguments' => ['path' => '/']]);
+            $this->assertSame(200, $code, $text);
+            $this->assertSame(-32602, $answer['error']['code'] ?? null, 'Вызов скрытого инструмента прошёл: ' . $text);
+
+            $application->setVar('mcp_dev_tools', 1);
+            $names = $this->toolNames();
+
+            foreach (self::DEV_TOOLS as $name) {
+                $this->assertContains($name, $names, 'Инструмент разработки скрыт при mcp_dev_tools=1');
+            }
+
+            // разметку страницы инструмент отдаёт этим же сайтом, а не чужим адресом
+            [$result, $text] = $this->tool('page_html', ['path' => '/', 'max_length' => 400]);
+            $this->assertFalse($result['isError'], $text);
+            $this->assertSame(200, $result['structuredContent']['status'] ?? null, $text);
+            $this->assertStringStartsWith(Cms::url(), (string)$result['structuredContent']['url']);
+            $this->assertTrue($result['structuredContent']['truncated'] ?? null, 'Обрезка по max_length не работает');
+
+            [$result, $text] = $this->tool('page_html', ['path' => '//evil.example/x']);
+            $this->assertTrue($result['isError'], 'Чужой домен в адресе страницы приняли: ' . $text);
+        }
+        finally {
+            $application->setVar('mcp_dev_tools', $was === false ? null : $was);
+        }
+    }
+
+    public function testSchemaToolSaysWhatWrites(): void
+    {
+        [$result, $text] = $this->tool('get_site_schema', ['type' => 'materials']);
+
+        $this->assertFalse($result['isError'], $text);
+        $schema = $result['structuredContent'];
+        $this->assertCount(1, $schema['materialTypes'] ?? [], 'Фильтр по типу не сработал: ' . $text);
+        $this->assertSame('materials', $schema['materialTypes'][0]['alias'] ?? null);
+
+        $fields = array_column($schema['materialTypes'][0]['fields'] ?? [], null, 'name');
+
+        $this->assertArrayHasKey('name', $fields, $text);
+        $this->assertArrayHasKey('alias', $fields, $text);
+        $this->assertTrue($fields['name']['writable'] ?? null, 'Поле name не помечено записываемым');
+        $this->assertTrue($fields['alias']['required'] ?? null, 'Обязательный alias схема не помечает');
+        $this->assertArrayNotHasKey('editor', $fields['name'], 'Без detailed редактор поля ушёл в ответ');
+
+        // detailed добавляет то, что нужно для правки полей, и события сайта
+        [$result, $text] = $this->tool('get_site_schema', ['type' => 'materials', 'detailed' => 1]);
+        $schema = $result['structuredContent'];
+        $fields = array_column($schema['materialTypes'][0]['fields'] ?? [], null, 'name');
+
+        $this->assertArrayHasKey('editor', $fields['name'] ?? [], 'detailed не добавил редактор поля: ' . $text);
+        $this->assertArrayHasKey('events', $schema, 'detailed не добавил события сайта');
+
+        // дерево разделов схема тоже пересчитывает
+        [$result, $text] = $this->tool('list_sections', []);
+        $this->assertFalse($result['isError'], $text);
+        $this->assertNotEmpty($result['structuredContent']['sections'] ?? [], 'Серверы сайта не перечислены: ' . $text);
+    }
+
+    /**
+     * Полный цикл работы агента: dry_run, запись, чтение полей, правка, поиск q и ошибка
+     * поля. Всё - инструментами, без второго HTTP-запроса к API.
+     */
+    public function testMaterialRoundTrip(): void
+    {
+        $section = $this->newSection('Раздел MCP');
+        $alias = 'material-' . substr(md5(uniqid('', true)), 0, 8);
+        $fields = ['name' => 'Материал MCP', 'alias' => $alias, 'text' => 'Текст материала', 'short' => 'Кратко'];
+        $before = $this->countRows('materials');
+
+        [$result, $text] = $this->tool('create_material', ['catalog' => $section['id'], 'fields' => $fields, 'dry_run' => 1]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertTrue($result['structuredContent']['dry_run'] ?? null, 'dry_run не отмечен: ' . $text);
+        $this->assertNotEmpty($result['structuredContent']['changes'] ?? [], 'Список изменений пуст: ' . $text);
+        $this->assertSame($before, $this->countRows('materials'), 'dry_run создал материал');
+
+        [$result, $text] = $this->tool('create_material', ['catalog' => $section['id'], 'fields' => $fields]);
+
+        $this->assertFalse($result['isError'], $text);
+        $material = $result['structuredContent']['material'] ?? [];
+        $id = (int)($material['id'] ?? 0);
+
+        $this->assertGreaterThan(0, $id, 'Созданный материал вернулся без id: ' . $text);
+        $this->assertStringContainsString($alias, (string)$material['url'], 'В ответе нет адреса материала на сайте');
+        $this->assertStringContainsString('_preview_', (string)$material['preview_url'], 'Нет ссылки предпросмотра');
+        $this->assertSame($before + 1, $this->countRows('materials'), 'Материал не записан');
+
+        [$result, $text] = $this->tool('get_material', ['id' => $id]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertSame('Текст материала', $result['structuredContent']['fields']['text'] ?? null, $text);
+        $this->assertSame('Кратко', $result['structuredContent']['fields']['short'] ?? null, $text);
+
+        [$result, $text] = $this->tool('update_material', [
+            'id' => $id, 'fields' => ['name' => 'Материал MCP после правки'], 'dry_run' => 1,
+        ]);
+
+        $changes = array_column($result['structuredContent']['changes'] ?? [], null, 'field');
+
+        $this->assertArrayHasKey('name', $changes, 'Правка не показала изменение name: ' . $text);
+        $this->assertSame('Материал MCP', $changes['name']['from'] ?? null, $text);
+        $this->assertSame('Материал MCP после правки', $changes['name']['to'] ?? null, $text);
+        $this->assertSame($before + 1, $this->countRows('materials'), 'dry_run правки добавил материал');
+
+        [$result, $text] = $this->tool('update_material', ['id' => $id, 'fields' => ['name' => 'Материал MCP после правки']]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertSame('Материал MCP после правки', $result['structuredContent']['material']['name'] ?? null, $text);
+
+        [$result, $text] = $this->tool('find_materials', ['catalog' => $section['id'], 'q' => 'после правки']);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertContains($id, array_column($result['structuredContent']['materials'] ?? [], 'id'), $text);
+
+        [$result, $text] = $this->tool('find_materials', ['catalog' => $section['id'], 'q' => 'нет-такой-строки']);
+        $this->assertSame(0, $result['structuredContent']['total'] ?? null, 'Поиск q не отфильтровал список: ' . $text);
+
+        [$result, $text] = $this->tool('list_sections', ['parent' => $this->server()]);
+        $sections = array_column($result['structuredContent']['sections'] ?? [], null, 'alias');
+
+        $this->assertArrayHasKey($section['alias'], $sections, 'Раздела нет в списке: ' . $text);
+        $this->assertSame(1, (int)($sections[$section['alias']]['materials'] ?? 0), 'Число материалов не посчитано');
+
+        // публикацию снимают без полей: черновик остаётся по своей ссылке
+        [$result, $text] = $this->tool('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertFalse(!empty($result['structuredContent']['material']['published']), 'Материал остался опубликован: ' . $text);
+
+        // занятой alias - ошибка поля в результате, чтобы агент повторил вызов другим значением
+        [$result, $text] = $this->tool('create_material', [
+            'catalog' => $section['id'], 'fields' => ['name' => 'Двойник', 'alias' => $alias],
+        ]);
+
+        $this->assertTrue($result['isError'], 'Занятый alias не назвали ошибкой: ' . $text);
+        $this->assertArrayHasKey('alias', $result['structuredContent']['errors'] ?? [], $text);
+        $this->assertMatchesRegularExpression('/[а-яё]/iu', (string)$result['structuredContent']['errors']['alias']);
+        $this->assertSame($before + 1, $this->countRows('materials'), 'Ответ с ошибкой записал материал');
+    }
+
+    public function testMoveSectionChangesAddress(): void
+    {
+        $section = $this->newSection('Что переносим');
+        $target  = $this->newSection('Куда переносим');
+
+        [$result, $text] = $this->tool('move_section', [
+            'id' => $section['id'], 'parent' => $target['id'], 'dry_run' => 1,
+        ]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertTrue($result['structuredContent']['dry_run'] ?? null, $text);
+        $this->assertStringNotContainsString($target['alias'], (string)$result['structuredContent']['section']['url'], $text);
+
+        [$result, $text] = $this->tool('move_section', ['id' => $section['id'], 'parent' => $target['id']]);
+
+        $this->assertFalse($result['isError'], $text);
+        $url = (string)$result['structuredContent']['section']['url'];
+        $this->assertStringContainsString($target['alias'] . '/' . $section['alias'], $url, 'Адрес раздела не пересчитан: ' . $text);
+
+        // перенося раздел, материалы за ним идут по новому адресу
+        [$result, $text] = $this->tool('find_materials', [
+            'catalog' => $this->serverAlias() . '/' . $target['alias'] . '/' . $section['alias'],
+        ]);
+        $this->assertFalse($result['isError'], 'Перенесённый раздел не найден по новому пути: ' . $text);
+
+        [$result, $text] = $this->tool('move_section', ['id' => $target['id'], 'parent' => $section['id']]);
+
+        $this->assertTrue($result['isError'], 'Перенос в собственное поддерев прошёл: ' . $text);
+        $this->assertNotEmpty($result['structuredContent']['error'] ?? null, $text);
+    }
+
+    public function testWidgetTools(): void
+    {
+        [$result, $text] = $this->tool('get_widget_docs', ['name' => 'List']);
+
+        $this->assertFalse($result['isError'], $text);
+        $widget = $result['structuredContent'];
+        $this->assertSame('List', $widget['name'] ?? null);
+        $this->assertNotEmpty($widget['templates'] ?? [], 'У виджета нет шаблонов: ' . $text);
+        $this->assertArrayHasKey('php', $widget['call'] ?? [], 'Нет примера вызова: ' . $text);
+
+        [$result, $text] = $this->tool('get_widget_docs', ['name' => 'NoSuchWidget']);
+        $this->assertTrue($result['isError'], 'Неизвестный виджет не назвали ошибкой: ' . $text);
+        $this->assertStringContainsString('List', (string)$result['structuredContent']['errors']['name'], $text);
+
+        [$result, $text] = $this->tool('render_widget', ['name' => 'Breadcrumbs']);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertStringContainsString('<ul', (string)$result['content'][0]['text'], 'Виджет не отрисовался: ' . $text);
+        $this->assertGreaterThan(0, (int)($result['structuredContent']['length'] ?? 0), $text);
+    }
+
+    /**
+     * Правила транспорта Streamable HTTP: уведомление без тела, только POST, проверка
+     * версии протокола и токена, коды JSON-RPC для чужих методов и параметров.
+     */
+    public function testTransportRules(): void
+    {
+        // уведомление: id нет - отвечают 202 и пустым телом
+        [$code, $answer, $text] = $this->send(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);
+        $this->assertSame(202, $code, $text);
+        $this->assertSame('', $text, 'Уведомление вернуло тело');
+
+        $response = $this->client()->get('/mcp', ['headers' => ['Authorization' => 'Bearer ' . $this->token()]]);
+        $this->assertSame(405, $response->getStatusCode(), 'GET на /mcp ответил не 405');
+
+        [$code, $answer, $text] = $this->send(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], [], false);
+        $this->assertSame(401, $code, 'Без токена сервер ответил не 401: ' . $text);
+
+        [$code, $answer, $text] = $this->send(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], [
+            'MCP-Protocol-Version' => '0000-00-00',
+        ]);
+        $this->assertSame(400, $code, 'Неизвестная версия протокола прошла: ' . $text);
+        $this->assertSame(-32600, $answer['error']['code'] ?? null, $text);
+
+        [$code, $answer, $text] = $this->rpc('no/such/method');
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(-32601, $answer['error']['code'] ?? null, $text);
+
+        [$code, $answer, $text] = $this->rpc('tools/call', ['name' => 'no_such_tool']);
+        $this->assertSame(-32602, $answer['error']['code'] ?? null, $text);
+        $this->assertStringContainsString('get_site_schema', (string)$answer['error']['message'], 'Список инструментов не подсказан: ' . $text);
+
+        [$code, $answer, $text] = $this->rpc('tools/call');
+        $this->assertSame(-32602, $answer['error']['code'] ?? null, 'Вызов без name прошёл: ' . $text);
+
+        // поле jsonrpc обязательно: без него сообщение не считают запросом
+        [$code, $answer, $text] = $this->send(['id' => 1, 'method' => 'tools/list']);
+        $this->assertSame(-32600, $answer['error']['code'] ?? null, $text);
+
+        [$code, $answer, $text] = $this->send(['jsonrpc' => '2.0', 'id' => 1, 'method' => 42]);
+        $this->assertSame(-32600, $answer['error']['code'] ?? null, $text);
+
+        // ответ приходит с Content-Type application/json: на text/plain клиент его не прочтёт
+        $response = $this->client()->post('/mcp', [
+            'headers' => ['Authorization' => 'Bearer ' . $this->token()],
+            'json'    => ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'],
+        ]);
+        $this->assertStringContainsString('application/json', (string)$response->getHeaderLine('content-type'),
+            'Ответ сервера выдан не как JSON');
+        $this->assertSame(1, json_decode((string)$response->getBody(), true)['id'] ?? null);
+    }
+}

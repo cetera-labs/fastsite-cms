@@ -71,6 +71,26 @@ services:
     depends_on:
       - nginx
 
+  # Служба снимков для MCP-инструмента screenshot (CCTM-1633): тот же образ, что у e2e.
+  # Поднимают её вместе с профилем e2e - sh dev/dev.sh shots; php обращается к ней
+  # по настройке mcp_shots_url = http://shots:3000
+  shots:
+    image: mcr.microsoft.com/playwright:v1.58.2-noble
+    profiles: [e2e]
+    working_dir: /e2e
+    command: sh -c 'npm ci --no-audit --no-fund --loglevel=error && node shot-server.mjs'
+    environment:
+      TZ: Europe/Moscow
+      PORT: '3000'
+      ALLOW_HOSTS: nginx
+    volumes:
+      - ../e2e:/e2e
+      - e2e_node_modules:/e2e/node_modules
+    depends_on:
+      - nginx
+    expose:
+      - "3000"
+
   memcached:
     image: memcached
 

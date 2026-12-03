@@ -1,0 +1,1093 @@
+<?php
+/**
+ * Fastsite CMS 3
+ *
+ * Инструменты MCP-сервера: что клиент видит в tools/list и что выполняется в tools/call.
+ *
+ * @package FastsiteCMS
+ **/
+
+namespace Cetera\Mcp;
+
+use Cetera\Api\CatalogController;
+use Cetera\Api\MaterialController;
+use Cetera\Api\StructureController;
+use Cetera\Application;
+use Cetera\User;
+
+/**
+ * Девять инструментов для работы с контентом сайта.
+ *
+ * Каждый вызывает то же действие REST API, что открыто по адресу /api: проверку значений
+ * по схеме типа, полномочия на раздел, dry_run и запись в журнал аудита делает
+ * контроллер, а инструмент только собирает аргументы и сокращает ответ.
+ *
+ * Ответ инструмента - компактный JSON: модель видит id, alias, адрес и те поля, которые
+ * ей нужны для следующего шага. Значения длинных полей отдаёт get_material, список их
+ * не переносит. Ошибку поля сообщают в результате (isError), а не кодом JSON-RPC: так
+ * клиент правит значение и повторяет вызов.
+ *
+ * @package FastsiteCMS
+ */
+class Tools
+{
+    /** Больше этого числа символов HTML в ответ не кладём */
+    public const HTML_LIMIT = 20000;
+
+    /** Разделов и материалов в одном ответе не больше */
+    private const PAGE_LIMIT = 100;
+
+    /** @var Api контроллеры API внутри процесса */
+    private $api;
+
+    /** @var Dev инструменты разработки */
+    private $dev;
+
+    /**
+     * @param User|null $user пользователь токена, от имени которого работают инструменты
+     */
+    public function __construct(?User $user = null)
+    {
+        $this->api = new Api($user);
+        $this->dev = new Dev($this->api);
+    }
+
+    /**
+     * Описания инструментов для ответа tools/list.
+     *
+     * @return array<int,array<string,mixed>>
+     * @api
+     */
+    public function definitions(): array
+    {
+        $tools = [
+            $this->siteSchemaTool(),
+            $this->sectionsTool(),
+            $this->materialsTool(),
+            $this->materialTool(),
+            $this->createTool(),
+            $this->updateTool(),
+            $this->moveTool(),
+            $this->widgetDocsTool(),
+            $this->renderTool(),
+        ];
+
+        if (Dev::allowed()) {
+            $tools = array_merge($tools, $this->dev->definitions());
+        }
+
+        return $tools;
+    }
+
+    /**
+     * Имена инструментов, которые сервер готов выполнить.
+     *
+     * @return string[]
+     * @api
+     */
+    public function names(): array
+    {
+        $names = [
+            'get_site_schema', 'list_sections', 'find_materials', 'get_material',
+            'create_material', 'update_material', 'move_section', 'get_widget_docs',
+            'render_widget',
+        ];
+
+        return Dev::allowed() ? array_merge($names, $this->dev->names()) : $names;
+    }
+
+    /**
+     * Есть ли такой инструмент у сервера.
+     *
+     * @param string $name
+     * @return bool
+     * @api
+     */
+    public function has(string $name): bool
+    {
+        return in_array($name, $this->names(), true);
+    }
+
+    /**
+     * Выполняет инструмент.
+     *
+     * @param string $name
+     * @param array $args аргументы вызова
+     * @return array{content:array, structuredContent?:array, isError:bool}
+     * @api
+     */
+    public function call(string $name, array $args): array
+    {
+        if ($this->dev->handles($name)) {
+            return $this->dev->call($name, $args);
+        }
+
+        return match ($name) {
+            'get_site_schema' => $this->siteSchema($args),
+            'list_sections'   => $this->sections($args),
+            'find_materials'  => $this->materials($args),
+            'get_material'    => $this->materialArg($args),
+            'create_material' => $this->write($args, 'create'),
+            'update_material' => $this->write($args, 'update'),
+            'move_section'    => $this->moveSection($args),
+            'get_widget_docs' => $this->widgetDocs($args),
+            'render_widget'   => $this->renderWidget($args),
+            default           => self::failure('Инструмент "'.$name.'" не выполняется на сервере'),
+        };
+    }
+
+    // ------------------------------------------------------------- схема сайта
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function siteSchemaTool(): array
+    {
+        return [
+            'name'        => 'get_site_schema',
+            'title'       => 'Схема сайта',
+            'description' => 'Типы материалов с их полями и дерево разделов сайта. '
+                . 'С него начинают работу: по схеме видно, какие поля пишут и какие значения принимают. '
+                . 'Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'detailed' => [
+                        'type'        => 'boolean',
+                        'description' => '1 - добавить служебные поля, редакторы поля, события сайта и классы PHP',
+                    ],
+                    'type' => [
+                        'type'        => 'string',
+                        'description' => 'Оставить один тип материалов: его alias из схемы',
+                    ],
+                ],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function siteSchema(array $args): array
+    {
+        // действия "list" у StructureController нет: без него контроллер берёт getList
+        // по методу HTTP, как это делает маршрут "/api/structure"
+        $answer = $this->api->call(StructureController::class, '', [], 'GET');
+
+        if (!self::succeeded($answer)) {
+            return self::answered($answer);
+        }
+
+        $schema = $answer['body'];
+        $detailed = !empty($args['detailed']);
+        $only = isset($args['type']) ? (string)$args['type'] : '';
+
+        $types = $this->schemaTypes($schema['materialTypes'] ?? [], $detailed, $only);
+
+        $body = [
+            'about'         => 'Схема контента сайта. Пишите поля с writable=true: остальные ведёт ядро.',
+            'cmsVersion'    => $schema['site']['cmsVersion'] ?? null,
+            'materialTypes' => $types,
+            'catalogs'      => $this->schemaCatalogs($schema['catalogs'] ?? [], $detailed),
+        ];
+
+        if ($detailed) {
+            $body['events'] = $this->contentEvents();
+        }
+
+        return self::result(array_filter($body, static fn($v) => $v !== null && $v !== []));
+    }
+
+    /**
+     * Типы материалов так, чтобы модель поняла, что писать.
+     *
+     * Без detailed остаются только записываемые поля: служебные ядро правит само, и
+     * запрос на их запись отвергает.
+     *
+     * @param array $types описания типов из Cetera\SiteSchema
+     * @param bool $detailed
+     * @param string $only alias одного типа либо пустая строка
+     * @return array
+     */
+    private function schemaTypes(array $types, bool $detailed, string $only = ''): array
+    {
+        $items = [];
+
+        foreach ($types as $type) {
+            $alias = (string)($type['alias'] ?? '');
+
+            if ($only !== '' && $only !== $alias && (string)($type['id'] ?? '') !== $only) {
+                continue;
+            }
+
+            // учётные записи правит администратор, в списке схем они только мешают
+            if (!$detailed && !empty($type['adminOnly'])) {
+                continue;
+            }
+
+            $fields = [];
+            foreach ($type['fields'] ?? [] as $field) {
+                if (!$detailed && empty($field['writable'])) {
+                    continue;
+                }
+                $fields[] = $this->schemaField($field, $detailed);
+            }
+
+            $item = [
+                'alias'  => $alias,
+                'title'  => (string)($type['title'] ?? ''),
+                'fields' => $fields,
+            ];
+
+            if ($detailed) {
+                $item['class'] = $type['class'] ?? null;
+                $item['table'] = $type['table'] ?? null;
+            }
+
+            $items[] = array_filter($item, static fn($v) => $v !== null && $v !== '' && $v !== []);
+        }
+
+        return $items;
+    }
+
+    /**
+     * Одно поле схемы: имя, подпись, вид значения и границы.
+     *
+     * @param array $field
+     * @param bool $detailed
+     * @return array
+     */
+    private function schemaField(array $field, bool $detailed): array
+    {
+        $item = [
+            'name'     => (string)($field['name'] ?? ''),
+            'title'    => (string)($field['title'] ?? ''),
+            'kind'     => (string)($field['kind'] ?? 'text'),
+            'input'    => (string)($field['input'] ?? 'mixed'),
+            'writable' => !empty($field['writable']) ? true : false,
+        ];
+
+        if (!empty($field['required'])) {
+            $item['required'] = true;
+        }
+
+        if (!empty($field['options'])) {
+            $item['options'] = $field['options'];
+        }
+
+        if (!empty($field['maxLength'])) {
+            $item['maxLength'] = $field['maxLength'];
+        }
+
+        $link = $field['link'] ?? [];
+        if (isset($link['targetType'])) {
+            $item['targetType'] = $link['targetType'];
+        }
+        if (!empty($link['multiple'])) {
+            $item['multiple'] = true;
+        }
+
+        if ($detailed) {
+            foreach (['service', 'visible', 'storage', 'editor', 'page', 'default'] as $key) {
+                if (isset($field[$key])) {
+                    $item[$key] = $field[$key];
+                }
+            }
+        }
+
+        return $item;
+    }
+
+    /**
+     * Дерево разделов: адрес, тип материалов и вложенность.
+     *
+     * @param array $nodes
+     * @param bool $detailed
+     * @return array
+     */
+    private function schemaCatalogs(array $nodes, bool $detailed): array
+    {
+        $items = [];
+
+        foreach ($nodes as $node) {
+            $item = [
+                'id'           => (int)($node['id'] ?? 0),
+                'alias'        => (string)($node['alias'] ?? ''),
+                'name'         => (string)($node['name'] ?? ''),
+                'url'          => (string)($node['url'] ?? ''),
+                'materialType' => $node['materialType'] ?? null,
+            ];
+
+            if ($detailed) {
+                $item['template'] = $node['effectiveTemplate'] ?? null;
+                $item['server'] = $node['server'] ?? null;
+                $item['linkOf'] = $node['linkOf'] ?? null;
+            }
+            elseif (!empty($node['hidden'])) {
+                $item['hidden'] = true;
+            }
+
+            $item = array_filter($item, static fn($v) => $v !== null && $v !== '' && $v !== []);
+            $item['children'] = $this->schemaCatalogs($node['children'] ?? [], $detailed);
+
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * События, которые касаются контента: на них держатся связанные правки.
+     *
+     * @return array
+     */
+    private function contentEvents(): array
+    {
+        $events = self::manifest('events.json', 'events');
+        $items = [];
+
+        foreach ($events as $event) {
+            $name = (string)($event['name'] ?? '');
+
+            if (!preg_match('/MATH|CATALOG|DIR/', $name)) {
+                continue;
+            }
+
+            $items[] = array_filter([
+                'name'  => $name,
+                'title' => $event['title'] ?? null,
+            ], static fn($v) => $v !== null && $v !== '');
+        }
+
+        return $items;
+    }
+
+    // --------------------------------------------------------------- разделы
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function sectionsTool(): array
+    {
+        return [
+            'name'        => 'list_sections',
+            'title'       => 'Разделы сайта',
+            'description' => 'Список разделов с адресами, типом материалов и числом записей. '
+                . 'Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'parent' => [
+                        'type'        => ['string', 'integer'],
+                        'description' => 'Раздел, чьи подразделы перечислить: id или путь от корня ("default/news"). '
+                            . 'Без него называют серверы сайта.',
+                    ],
+                    'hidden' => [
+                        'type'        => 'integer',
+                        'enum'        => [0, 1],
+                        'description' => '1 - оставить только скрытые разделы, 0 - только видимые',
+                    ],
+                ],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function sections(array $args): array
+    {
+        $params = self::only($args, ['parent', 'hidden']);
+
+        // число материалов и подразделов считают отдельно: на большом дереве это
+        // десятки запросов, поэтому detailed включаем только здесь
+        $params['detailed'] = 1;
+
+        $answer = $this->api->call(CatalogController::class, 'list', $params);
+
+        if (!self::succeeded($answer)) {
+            return self::answered($answer);
+        }
+
+        $body = $answer['body'];
+        $items = array_map([self::class, 'section'], $body['data'] ?? []);
+
+        return self::result([
+            'where'  => $body['catalog']['full_url'] ?? $body['catalog']['url'] ?? '',
+            'total'  => count($items),
+            'hidden_skipped' => $body['skipped'] ?? 0,
+            'sections' => $items,
+        ]);
+    }
+
+    /**
+     * Раздел в ответе: место, адрес и сколько в нём записей.
+     *
+     * @param array $section
+     * @return array
+     */
+    public static function section(array $section): array
+    {
+        return array_filter([
+            'id'            => (int)($section['id'] ?? 0),
+            'alias'         => (string)($section['alias'] ?? ''),
+            'name'          => (string)($section['name'] ?? ''),
+            'url'           => $section['url'] ?? null,
+            'full_url'      => $section['full_url'] ?? null,
+            'material_type' => $section['material_type'] ?? null,
+            'materials'     => $section['materials'] ?? null,
+            'drafts'        => $section['drafts'] ?? null,
+            'subsections'   => $section['subsections'] ?? null,
+            'hidden'        => !empty($section['hidden']) ? true : null,
+            'is_link'       => !empty($section['is_link']) ? true : null,
+            'preview_url'   => $section['preview_url'] ?? null,
+        ], static fn($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function moveTool(): array
+    {
+        return [
+            'name'        => 'move_section',
+            'title'       => 'Перенести раздел',
+            'description' => 'Перемещает раздел в другой: адреса раздела и его подразделов пересчитывает ядро. '
+                . 'С dry_run=1 показывает, что изменится.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'     => ['type' => ['string', 'integer'], 'description' => 'Раздел: id или путь от корня'],
+                    'parent' => ['type' => ['string', 'integer'], 'description' => 'Куда перенести: id или путь от корня'],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['id', 'parent'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function moveSection(array $args): array
+    {
+        $answer = $this->api->call(CatalogController::class, 'move', self::only($args, ['id', 'parent', 'dry_run']));
+
+        return self::answered($answer, static function (array $body): array {
+            return array_filter([
+                'success' => $body['success'] ?? true,
+                'dry_run' => $body['dry_run'] ?? null,
+                'message' => $body['message'] ?? null,
+                'section' => isset($body['data']) ? self::section($body['data']) : null,
+                'changes' => $body['changes'] ?? null,
+            ], static fn($v) => $v !== null && $v !== []);
+        });
+    }
+
+    // ------------------------------------------------------------ материалы
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function materialsTool(): array
+    {
+        return [
+            'name'        => 'find_materials',
+            'title'       => 'Найти материалы',
+            'description' => 'Материалы раздела или всего сайта: id, alias, название, тип, адрес и раздел. '
+                . 'Параметр q ищет подстроку в названии, alias, коротком и полном тексте. '
+                . 'Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'q'       => ['type' => 'string', 'description' => 'Строка поиска: встречается в name, alias, short или text'],
+                    'catalog' => ['type' => ['string', 'integer'], 'description' => self::CATALOG_HINT],
+                    'type'    => ['type' => 'string', 'description' => self::TYPE_HINT],
+                    'page'    => ['type' => 'integer', 'description' => 'Страница ответа, начиная с 1'],
+                    'limit'   => ['type' => 'integer', 'description' => 'Сколько строк отдать: не больше '.self::PAGE_LIMIT],
+                    'subfolders' => ['type' => 'boolean', 'description' => '1 - искать и в подразделах'],
+                    'preview' => ['type' => 'boolean', 'description' => '1 - включить черновики; работает там, где есть право писать'],
+                ],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function materials(array $args): array
+    {
+        $params = self::only($args, ['q', 'catalog', 'type', 'page', 'subfolders', 'preview']);
+        $params['items_per_page'] = self::limit($args['limit'] ?? null);
+
+        $answer = $this->api->call(MaterialController::class, 'list', $params);
+
+        if (!self::succeeded($answer)) {
+            return self::answered($answer);
+        }
+
+        $items = array_map([self::class, 'material'], $answer['body']['data'] ?? []);
+
+        return self::result([
+            'total' => $answer['body']['total'] ?? count($items),
+            'page'  => $answer['body']['page'] ?? 1,
+            'found' => count($items),
+            'materials' => $items,
+            'next'  => count($items) >= (int)($answer['body']['items_per_page'] ?? 0)
+                ? (int)($answer['body']['page'] ?? 1) + 1
+                : null,
+        ]);
+    }
+
+    /**
+     * Материал в ответе: чем его назвать и куда он ведёт.
+     *
+     * @param array $m
+     * @return array
+     */
+    public static function material(array $m): array
+    {
+        return array_filter([
+            'id'          => (int)($m['id'] ?? 0),
+            'alias'       => (string)($m['alias'] ?? ''),
+            'name'        => (string)($m['name'] ?? ''),
+            'type'        => $m['type'] ?? null,
+            'published'   => $m['published'] ?? null,
+            'url'         => $m['url'] ?? null,
+            'preview_url' => $m['preview_url'] ?? null,
+            'dat'         => $m['dat'] ?? null,
+            'catalog'     => isset($m['catalog'])
+                ? array_filter([
+                    'id'    => (int)($m['catalog']['id'] ?? 0),
+                    'alias' => (string)($m['catalog']['alias'] ?? ''),
+                    'name'  => (string)($m['catalog']['name'] ?? ''),
+                    'url'   => $m['catalog']['url'] ?? null,
+                ], static fn($v) => $v !== null && $v !== '' && $v !== 0)
+                : null,
+        ], static fn($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function materialTool(): array
+    {
+        return [
+            'name'        => 'get_material',
+            'title'       => 'Материал с полями',
+            'description' => 'Описание материала и значения его полей - то, что правят через update_material. '
+                . 'Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'   => ['type' => 'integer', 'description' => 'Номер материала'],
+                    'type' => ['type' => 'string', 'description' => self::TYPE_HINT],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function materialArg(array $args): array
+    {
+        if (empty($args['id'])) {
+            return self::failure('Нужно указать id материала');
+        }
+
+        $answer = $this->api->call(MaterialController::class, 'get', self::only($args, ['id', 'type']));
+
+        return self::answered($answer, static function (array $body): array {
+            $data = $body['data'] ?? [];
+
+            return [
+                'material' => self::trimMaterial($data),
+                'fields'   => $data['fields'] ?? [],
+            ];
+        });
+    }
+
+    /**
+     * Описание материала вместе со значениями полей.
+     *
+     * @param array $data
+     * @return array
+     */
+    public static function trimMaterial(array $data): array
+    {
+        $short = self::material($data);
+        $short['full_url'] = $data['full_url'] ?? null;
+        $short['dat_update'] = $data['dat_update'] ?? null;
+
+        return array_filter($short, static fn($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function createTool(): array
+    {
+        return [
+            'name'        => 'create_material',
+            'title'       => 'Создать материал',
+            'description' => 'Создаёт материал в разделе. Значения полей берут из get_site_schema: '
+                . 'пишутся только поля с writable=true, обязательные поля схема помечает required. '
+                . 'С dry_run=1 отвечает списком изменений и ничего не пишет. '
+                . 'Материал публикуют сразу; publish=0 создаёт черновик с preview_url.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'catalog' => ['type' => ['string', 'integer'], 'description' => self::CATALOG_HINT],
+                    'type'    => ['type' => 'string', 'description' => self::TYPE_HINT],
+                    'fields'  => [
+                        'type'        => 'object',
+                        'description' => 'Значения полей: name, alias, text, short и поля из схемы типа. '
+                            . 'Служебные поля (dat, type, idcat, autor) не принимают.',
+                        'additionalProperties' => true,
+                    ],
+                    'publish' => ['type' => 'integer', 'enum' => [0, 1], 'description' => '0 - создать черновик'],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['catalog', 'fields'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false],
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function updateTool(): array
+    {
+        return [
+            'name'        => 'update_material',
+            'title'       => 'Править материал',
+            'description' => 'Меняет поля материала. Присылают только то, что правят: остальные значения '
+                . 'остаются как были. С dry_run=1 отвечает парой «было -> станет». '
+                . 'Каталог переносит материал в другой раздел.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'      => ['type' => 'integer', 'description' => 'Номер материала'],
+                    'catalog' => ['type' => ['string', 'integer'], 'description' => 'Раздел, куда перенести материал: id или путь от корня ("default/news").'],
+                    'type'    => ['type' => 'string', 'description' => self::TYPE_HINT],
+                    'fields'  => [
+                        'type'        => 'object',
+                        'description' => 'Поля, которые меняют, и их новые значения',
+                        'additionalProperties' => true,
+                    ],
+                    'publish' => ['type' => 'integer', 'enum' => [0, 1], 'description' => '1 - опубликовать, 0 - снять с публикации'],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * Создание и правка идут одним шагом: поля кладут в запрос рядом со служебными параметрами.
+     *
+     * @param array $args
+     * @param string $action "create" или "update"
+     * @return array
+     */
+    private function write(array $args, string $action): array
+    {
+        $fields = isset($args['fields']) && is_array($args['fields']) ? $args['fields'] : [];
+
+        if ($action === 'update' && empty($args['id'])) {
+            return self::failure('Нужно указать id материала');
+        }
+
+        if ($action === 'create' && empty($args['catalog'])) {
+            return self::failure('Нужно указать catalog: id раздела или путь от корня');
+        }
+
+        if ($action === 'create' && $fields === []) {
+            return self::failure('Нужно хотя бы одно поле в params fields');
+        }
+
+        // правку допускают без полей: публикация и перенос material меняют только
+        // служебные параметры, и агенту не нужно подставлять для этого name
+        if ($action === 'update' && $fields === [] && !isset($args['publish']) && empty($args['catalog'])) {
+            return self::failure('Нужно указать fields, publish или catalog: править без изменений нечего');
+        }
+
+        // служебные параметры важнее поля с тем же именем: type у API выбирает тип
+        // материалов, а не поле "Тип публикации", которое ведёт ядро
+        $params = array_merge($fields, self::only($args, ['catalog', 'type', 'id', 'publish', 'dry_run']));
+
+        $answer = $this->api->call(MaterialController::class, $action, $params);
+
+        return self::answered($answer, static function (array $body): array {
+            $out = array_filter([
+                'success' => $body['success'] ?? true,
+                'dry_run' => $body['dry_run'] ?? null,
+                'message' => $body['message'] ?? null,
+                'material' => isset($body['data']) ? self::trimMaterial($body['data']) : null,
+                'fields'  => $body['data']['fields'] ?? null,
+                'changes' => $body['changes'] ?? null,
+                'catalog' => $body['catalog'] ?? null,
+                'deleted' => $body['deleted'] ?? null,
+            ], static fn($v) => $v !== null && $v !== []);
+
+            return $out;
+        });
+    }
+
+    // -------------------------------------------------------------- виджеты
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function widgetDocsTool(): array
+    {
+        return [
+            'name'        => 'get_widget_docs',
+            'title'       => 'Документация виджетов',
+            'description' => 'Виджеты сайта: как их вызывают в PHP и Twig, какие параметры принимают и какие '
+                . 'шаблоны у них есть. Без name перечисляет все виджеты коротко. Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'name' => ['type' => 'string', 'description' => 'Имя виджета, например "List" или "Breadcrumbs"'],
+                ],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function widgetDocs(array $args): array
+    {
+        $widgets = self::manifest('widgets.json', 'widgets');
+
+        if (!$widgets) {
+            return self::failure('Описание виджетов на сервере не найдено: manifests/widgets.json');
+        }
+
+        $found = [];
+        foreach ($widgets as $widget) {
+            $found[(string)($widget['name'] ?? '')] = self::widget($widget);
+        }
+
+        $name = isset($args['name']) ? (string)$args['name'] : '';
+
+        if ($name === '') {
+            return self::result([
+                'total'   => count($found),
+                'widgets' => array_values($found),
+            ]);
+        }
+
+        if (isset($found[$name])) {
+            return self::result($found[$name]);
+        }
+
+        // плагины регистрируют виджеты в процессе, и в манифесте их может не быть
+        $live = self::liveWidget($name);
+        if ($live) {
+            return self::result($live);
+        }
+
+        return self::failure(
+            'Виджет "'.$name.'" не зарегистрирован на сайте',
+            ['name' => 'Есть: '.implode(', ', array_slice(array_keys($found), 0, 20))]
+        );
+    }
+
+    /**
+     * Виджет в описании: как позвать и что передать.
+     *
+     * @param array $widget
+     * @return array
+     */
+    private static function widget(array $widget): array
+    {
+        return array_filter([
+            'name'       => (string)($widget['name'] ?? ''),
+            'title'      => $widget['title'] ?? null,
+            'class'      => $widget['class'] ?? null,
+            'placeable'  => $widget['placeable'] ?? null,
+            'templates'  => $widget['templates'] ?? null,
+            'call'       => $widget['call'] ?? null,
+            'params'     => $widget['params'] ?? null,
+        ], static fn($v) => $v !== null && $v !== []);
+    }
+
+    /**
+     * Виджет, которого нет в манифесте: берут имя и класс из реестра приложения.
+     *
+     * @param string $name
+     * @return array
+     */
+    private static function liveWidget(string $name): array
+    {
+        try {
+            $registered = Application::getInstance()->getRegisteredWidgets();
+        }
+        catch (\Throwable $e) {
+            return [];
+        }
+
+        if (!isset($registered[$name])) {
+            return [];
+        }
+
+        return array_filter([
+            'name'      => $name,
+            'title'     => $registered[$name]['describ'] ?? null,
+            'class'     => $registered[$name]['class'] ?? null,
+            'placeable' => empty($registered[$name]['not_placeable']),
+            'about'     => 'Виджет зарегистрирован плагином, описания параметров в манифесте нет',
+        ], static fn($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function renderTool(): array
+    {
+        return [
+            'name'        => 'render_widget',
+            'title'       => 'Отрисовать виджет',
+            'description' => 'Вызывает виджет тем же кодом, что шаблон сайта, и возвращает его HTML. '
+                . 'Помогает проверить, как выглядит правка. Данные сайта не меняет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'name'   => ['type' => 'string', 'description' => 'Имя виджета из get_widget_docs'],
+                    'params' => [
+                        'type'        => 'object',
+                        'description' => 'Параметры виджета, например {"catalog":"news","count":5,"template":"default.twig"}',
+                        'additionalProperties' => true,
+                    ],
+                ],
+                'required' => ['name'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function renderWidget(array $args): array
+    {
+        $name = (string)($args['name'] ?? '');
+
+        if ($name === '') {
+            return self::failure('Нужно указать name виджета');
+        }
+
+        $params = isset($args['params']) && is_array($args['params']) ? $args['params'] : [];
+
+        try {
+            $widget = Application::getInstance()->getWidget($name, $params);
+            $html = (string)$widget->getHtml();
+        }
+        catch (\Throwable $e) {
+            return self::failure('Виджет "'.$name.'" не отрисовался: '.$e->getMessage());
+        }
+
+        $truncated = strlen($html) > self::HTML_LIMIT;
+
+        return [
+            'content' => [[
+                'type' => 'text',
+                'text' => $truncated ? substr($html, 0, self::HTML_LIMIT)."\n<!-- обрезано -->" : $html,
+            ]],
+            'structuredContent' => [
+                'name'      => $name,
+                'class'     => get_class($widget),
+                'params'    => $params,
+                'length'    => strlen($html),
+                'truncated' => $truncated,
+            ],
+            'isError' => false,
+        ];
+    }
+
+    // ------------------------------------------------------------ общее
+
+    /**
+     * Формы результата: структурированный JSON и тот же текст для клиента,
+     * который читает только content.
+     *
+     * @param array $body
+     * @return array
+     */
+    public static function result(array $body): array
+    {
+        return [
+            'content' => [[
+                'type' => 'text',
+                'text' => self::json($body),
+            ]],
+            'structuredContent' => $body,
+            'isError' => false,
+        ];
+    }
+
+    /**
+     * Инструмент не справился: код ответа остаётся 200, а модель видит isError и правку.
+     *
+     * @param string $message
+     * @param array<string,string> $errors поле => сообщение
+     * @return array
+     */
+    public static function failure(string $message, array $errors = []): array
+    {
+        $body = array_filter([
+            'success' => false,
+            'error'   => $message,
+            'errors'  => $errors ?: null,
+        ], static fn($v) => $v !== null && $v !== []);
+
+        return [
+            'content' => [[
+                'type' => 'text',
+                'text' => self::json($body),
+            ]],
+            'structuredContent' => $body,
+            'isError' => true,
+        ];
+    }
+
+    /**
+     * Прошёл ли запрос контроллера API.
+     *
+     * @param array $answer
+     * @return bool
+     */
+    public static function succeeded(array $answer): bool
+    {
+        $body = $answer['body'] ?? [];
+
+        return (int)($answer['status'] ?? 0) < 400 && ($body['success'] ?? true) !== false;
+    }
+
+    /**
+     * Ответ контроллера -> результат инструмента.
+     *
+     * @param array $answer
+     * @param callable|null $transform как сократить тело успеха
+     * @return array
+     */
+    public static function answered(array $answer, ?callable $transform = null): array
+    {
+        $body = $answer['body'] ?? [];
+
+        if (!self::succeeded($answer)) {
+            $errors = isset($body['errors']) && is_array($body['errors']) ? $body['errors'] : [];
+
+            return self::failure(
+                (string)($body['error']['message'] ?? $body['message'] ?? 'Запрос не прошёл (HTTP '.(int)($answer['status'] ?? 0).')'),
+                $errors
+            );
+        }
+
+        return self::result($transform ? $transform($body) : $body);
+    }
+
+    /**
+     * Только названные аргументы, и только те, что прислали.
+     *
+     * @param array $args
+     * @param string[] $names
+     * @return array
+     */
+    public static function only(array $args, array $names): array
+    {
+        $params = [];
+
+        foreach ($names as $name) {
+            if (isset($args[$name]) && $args[$name] !== '') {
+                $params[$name] = $args[$name];
+            }
+        }
+
+        return $params;
+    }
+
+    /**
+     * Сколько строк отдать: не меньше одной и не больше общей границы.
+     *
+     * @param mixed $limit
+     * @return int
+     */
+    public static function limit($limit): int
+    {
+        $items = (int)$limit;
+
+        if ($items < 1) {
+            $items = 20;
+        }
+
+        return min($items, self::PAGE_LIMIT);
+    }
+
+    /**
+     * Манифест из поставленного с CMS описания: events.json, widgets.json.
+     *
+     * @param string $file
+     * @param string $key
+     * @return array
+     */
+    public static function manifest(string $file, string $key): array
+    {
+        $path = dirname(__DIR__, 5) . '/manifests/' . $file;
+
+        if (!is_file($path)) {
+            return [];
+        }
+
+        $manifest = json_decode((string)file_get_contents($path), true);
+
+        return is_array($manifest) && isset($manifest[$key]) && is_array($manifest[$key]) ? $manifest[$key] : [];
+    }
+
+    /**
+     * @param array $body
+     * @return string
+     */
+    public static function json(array $body): string
+    {
+        return (string)json_encode(
+            $body,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+    }
+
+    /** Подсказка про раздел в описаниях инструментов */
+    private const CATALOG_HINT = 'Раздел: id или путь от корня ("default/news", как в адресе сайта).';
+
+    /** Подсказка про тип материалов в описаниях инструментов */
+    private const TYPE_HINT = 'Тип материалов из get_site_schema. По умолчанию "materials".';
+}

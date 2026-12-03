@@ -45,6 +45,17 @@ $application->getRouter()->addRoute('api_spec',
     ]), 30
 );
 
+// MCP-сервер сайта: тот же вход, что у /api, - токен пользователя и группа API
+$application->getRouter()->addRoute('mcp',
+    \Laminas\Router\Http\Segment::factory([
+        'route' => '/mcp',
+        'defaults' => [
+            'controller' => 'Cetera\Mcp\RpcController',
+            'action'     => 'rpc',
+        ],
+    ]), 40
+);
+
 $application->getRouter()->addRoute('api_token',
     \Laminas\Router\Http\Segment::factory([
         'route' => '/api/getToken',

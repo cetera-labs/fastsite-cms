@@ -65,8 +65,8 @@
             "triggeredAt": [
                 "cms/include/action_catalog.php:43",
                 "cms/include/action_catalog.php:186",
-                "cms/include/classes/Cetera/Api/CatalogController.php:237",
-                "cms/include/classes/Cetera/Api/CatalogController.php:487"
+                "cms/include/classes/Cetera/Api/CatalogController.php:241",
+                "cms/include/classes/Cetera/Api/CatalogController.php:491"
             ],
             "triggeredCount": 4,
             "triggerKeys": [
@@ -82,7 +82,7 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_catalog.php:135",
-                "cms/include/classes/Cetera/Api/CatalogController.php:519"
+                "cms/include/classes/Cetera/Api/CatalogController.php:523"
             ],
             "triggeredCount": 2,
             "triggerKeys": [
@@ -98,8 +98,8 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_catalog.php:110",
-                "cms/include/classes/Cetera/Api/CatalogController.php:349",
-                "cms/include/classes/Cetera/Api/CatalogController.php:621"
+                "cms/include/classes/Cetera/Api/CatalogController.php:353",
+                "cms/include/classes/Cetera/Api/CatalogController.php:625"
             ],
             "triggeredCount": 3,
             "triggerKeys": [
@@ -170,7 +170,7 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_materials.php:164",
-                "cms/include/classes/Cetera/Api/MaterialController.php:322",
+                "cms/include/classes/Cetera/Api/MaterialController.php:335",
                 "cms/include/classes/Cetera/Material.php:426"
             ],
             "triggeredCount": 3,
@@ -235,7 +235,7 @@
             "title": "Раcпубликован материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Api/MaterialController.php:822"
+                "cms/include/classes/Cetera/Api/MaterialController.php:874"
             ],
             "triggeredCount": 1,
             "triggerKeys": [

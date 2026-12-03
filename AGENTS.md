@@ -32,8 +32,9 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
   Пути берутся из констант `cms/include/constants.php`
   (`DOCROOT`, `WWWROOT`, `CMS_DIR`, `VENDOR_PATH`), не из строк в коде.
 - **Точки входа.** `cms/fo.php` — фронт-офис: маршруты `/imagetransform/...`, `/api/entity/...`,
-  `/api/...` (контроллеры `Cetera\Api\*`), затем шаблоны активной темы. `cms/index.php` — админка.
-  `cms/api.php` — старый JSON API по параметру `mode`. `cms/widget.php` — один виджет через AJAX.
+  `/api/...` (контроллеры `Cetera\Api\*`) и `/mcp` (`Cetera\Mcp\*` — MCP-сервер для ИИ-агентов),
+  затем шаблоны активной темы. `cms/index.php` — админка. `cms/api.php` — старый JSON API по
+  параметру `mode`. `cms/widget.php` — один виджет через AJAX.
 - **Схема контента.** `Cetera\SiteSchema` отдаёт типы материалов, их поля и дерево разделов через
   `GET /api/structure`; по ней видно, какие поля вообще можно писать.
 - **Запись контента.** `/api/catalog/*` и `/api/material/*` (`Cetera\Api\CatalogController`,

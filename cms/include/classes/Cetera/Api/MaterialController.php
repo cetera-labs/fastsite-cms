@@ -55,20 +55,33 @@ class MaterialController extends AbstractController
      * Параметры запроса, которые не являются полями материала.
      *
      * Их не отдаю проверке по схеме типа: catalog и type выбирают, куда писать, publish
-     * меняет бит публикации, page и order касаются списка.
+     * меняет бит публикации, page и order касаются списка, q ищет по тексту.
      *
      * @var string[]
      */
     private const CONTROL_PARAMS = [
         'type', 'catalog', 'id', 'mat_id', 'dry_run', 'preview', 'publish',
-        'page', 'items_per_page', 'order', 'sort', 'subfolders',
+        'page', 'items_per_page', 'order', 'sort', 'subfolders', 'q',
     ];
 
     /**
-     * GET /api/material?catalog=<раздел>[&type=<тип>][&page=1] - список материалов.
+     * Колонки, в которых ищет параметр q.
+     *
+     * Тип без такой колонки в списке не фильтруют: запрос к отсутствующему полю упал бы
+     * вместо того чтобы отдать материалы целиком.
+     *
+     * @var string[]
+     */
+    private const SEARCH_FIELDS = ['name', 'alias', 'short', 'text'];
+
+    /**
+     * GET /api/material?catalog=<раздел>[&type=<тип>][&page=1][&q=<строка>] - список материалов.
      *
      * Раздел задают id или путём от корня: "news/2026". Без раздела отдают материалы
      * всего типа, и это разрешает только администрирование корня.
+     *
+     * q ищет подстроку в названии, alias, коротком и полном тексте. Список остаётся
+     * постраничным: total считает отфильтрованные записи.
      *
      * @return JsonModel
      * @api
@@ -523,7 +536,7 @@ class MaterialController extends AbstractController
             $this->checkCatalogRight(PERM_CAT_ADMIN, Section::getRoot());
             $this->previewDrafts(null);
 
-            return $od->getMaterials();
+            return $this->search($od->getMaterials(), $od);
         }
 
         $catalog = Content::findCatalog($this->params['catalog']);
@@ -534,6 +547,45 @@ class MaterialController extends AbstractController
         if (!empty($this->params['subfolders'])) {
             $list->subFolders();
         }
+
+        return $this->search($list, $od);
+    }
+
+    /**
+     * Оставляет в списке материалы, где q встречается в названии, alias или тексте.
+     *
+     * Значение уходит связанном параметром и не попадает в текст запроса; маскирую
+     * знаки LIKE, чтобы поиск по "100%" не превратился в запрос без условия.
+     *
+     * @param \Cetera\Iterator\Material $list
+     * @param ObjectDefinition $od
+     * @return \Cetera\Iterator\Material
+     */
+    private function search($list, ObjectDefinition $od)
+    {
+        $q = trim((string)($this->params['q'] ?? ''));
+
+        if ($q === '') {
+            return $list;
+        }
+
+        $fields = Content::fields($od);
+        $columns = array_values(array_filter(
+            self::SEARCH_FIELDS,
+            static fn(string $name): bool => isset($fields[$name])
+        ));
+
+        if (!$columns) {
+            return $list;
+        }
+
+        $conditions = array_map(
+            static fn(string $name): string => 'main.' . $name . ' LIKE :q',
+            $columns
+        );
+
+        $list->where('(' . implode(' OR ', $conditions) . ')');
+        $list->setParameter('q', '%' . addcslashes($q, '\\%_') . '%');
 
         return $list;
     }

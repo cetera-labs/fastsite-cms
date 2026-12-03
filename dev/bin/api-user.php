@@ -1,7 +1,8 @@
 <?php
 /**
- * Готовит dev-сайт к запросам через REST API (CCTM-1630): кладёт в .prefs ключ подписи
- * токенов и заводит учётку агента с группой доступа к API.
+ * Готовит dev-сайт к запросам через REST API (CCTM-1630) и к MCP-серверу (CCTM-1633):
+ * кладёт в .prefs ключ подписи токенов, включает инструменты разработки MCP и заводит
+ * учётку агента с группой доступа к API.
  *
  * Запускается внутри php-контейнера из dev/bin/install.sh; повторно можно так:
  *
@@ -34,6 +35,19 @@ $application->connectDb();
 if (!$application->getVar('api_jwt_key')) {
     $application->setVar('api_jwt_key', bin2hex(random_bytes(32)));
     echo "api_jwt_key записан в .prefs\n";
+}
+
+// инструменты разработки MCP включают только на dev-сайте: они отдают разметку
+// страниц, снимки и демо-контент
+if (!$application->getVar('mcp_dev_tools')) {
+    $application->setVar('mcp_dev_tools', 1);
+    echo "mcp_dev_tools включён на dev-сайте\n";
+}
+
+// служба снимков для tools/screenshot: dev/dev.sh shots
+if (!$application->getVar('mcp_shots_url')) {
+    $application->setVar('mcp_shots_url', 'http://shots:3000');
+    echo "mcp_shots_url записан в .prefs\n";
 }
 
 // агент — обычный пользователь back office, но с отдельной группой доступа к API

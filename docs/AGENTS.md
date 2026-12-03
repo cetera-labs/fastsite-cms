@@ -14,7 +14,8 @@
 - `docs/docs/user-guide/` — владельцу сайта: вход, типы материалов, разделы, работа с контентом.
 - `docs/docs/developer-guide/` — разработчику: `start.md`, `fast-start/`, `inside/` (как устроена CMS),
   `widgets/`, `plugins/`, `themes.md`, `api/` (HTTP-эндпоинты сайта: схема контента, авторизация,
-  запись материалов и разделов, описание OpenAPI), `back-office.md` (статус двух интерфейсов — отсюда и правило заморозки Ext JS 7).
+  запись материалов и разделов, описание OpenAPI, MCP-сервер `POST /mcp`),
+  `back-office.md` (статус двух интерфейсов — отсюда и правило заморозки Ext JS 7).
 - `docs/docs/fastsite-cms-admin-guide.md` и `docs/docs/platform.md` — установка на свой сервер и
   требования к платформе.
 - `images/` — картинки руководств, 86 файлов; адресуются как `{{site.baseurl}}/images/<файл>`.

@@ -27,6 +27,7 @@ usage() {
   spec-capture
            снять ответы живого сайта в dev/spec-examples — их проверяет ApiSpecTest
   e2e      проверки в браузере (Playwright), аргументы передаются playwright: dev/dev.sh e2e -g Меню
+  shots    служба снимков для MCP-инструмента screenshot: dev/dev.sh shots (порт 3000 в docker-сети)
   bash     shell в php-контейнере (/var/www/site)
   mysql    консоль MySQL
   logs     логи контейнеров (docker compose logs -f)
@@ -60,6 +61,8 @@ case $cmd in
     spec)    php_exec php vendor/cetera-labs/cetera-cms/dev/gen-spec.php ;;
     spec-capture) php_exec php vendor/cetera-labs/cetera-cms/dev/spec-capture.php "$@" ;;
     e2e)     dc run --rm e2e sh -c 'npm ci --no-audit --no-fund --loglevel=error && npx playwright test "$@"' e2e "$@" ;;
+    shots)   dc --profile e2e up -d shots
+             echo "Служба снимков: http://shots:3000 (адрес внутри docker-сети)" ;;
     bash)    php_exec bash ;;
     mysql)   dc exec db mysql -ucetera -pcetera cetera ;;
     logs)    dc logs -f "$@" ;;

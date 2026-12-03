@@ -59,7 +59,7 @@ class CatalogController extends AbstractController
      */
     private const CONTROL_PARAMS = [
         'id', 'cat_id', 'catalog_id', 'parent', 'dest', 'direction',
-        'link', 'target', 'subs', 'materials', 'dry_run',
+        'link', 'target', 'subs', 'materials', 'dry_run', 'detailed',
     ];
 
     /**
@@ -90,12 +90,16 @@ class CatalogController extends AbstractController
      * и помечены hidden; hidden=1 оставляет только скрытые, hidden=0 - только видимые.
      * Разделов, на которые нет права VIEW, в списке нет - их число возвращают в skipped.
      *
+     * detailed=1 добавляет к разделу число материалов, черновиков и подразделов и его
+     * собственные поля. Списки считают запросом на раздел, поэтому по умолчанию их нет.
+     *
      * @return JsonModel
      * @api
      */
     public function getList()
     {
         $parent = $this->scope();
+        $detailed = filter_var($this->params['detailed'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === true;
 
         $data = [];
         $skipped = 0;
@@ -105,7 +109,7 @@ class CatalogController extends AbstractController
                 $skipped++;
                 continue;
             }
-            $data[] = Content::section($c);
+            $data[] = Content::section($c, $detailed);
         }
 
         return new JsonModel([

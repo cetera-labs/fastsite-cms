@@ -263,7 +263,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:120"
+                "cms/fo.php:131"
             ],
             "readCount": 1
         },
@@ -281,8 +281,8 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:118",
-                "cms/fo.php:122"
+                "cms/fo.php:129",
+                "cms/fo.php:133"
             ],
             "readCount": 2
         },
@@ -293,7 +293,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:130"
+                "cms/fo.php:141"
             ],
             "readCount": 1
         },
@@ -305,7 +305,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:113"
+                "cms/fo.php:124"
             ],
             "readCount": 1
         },
@@ -316,7 +316,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:115"
+                "cms/fo.php:126"
             ],
             "readCount": 1
         },
@@ -363,6 +363,30 @@
                 "cms/include/editors/ckeditor/config.php:54"
             ],
             "readCount": 2
+        },
+        {
+            "key": "mcp_dev_tools",
+            "documented": true,
+            "description": "Показывать серверу инструменты разработки: seed_demo_content, page_html, screenshot. На рабочих сайтах держат выключенными - они отдают разметку и снимки страниц",
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/include/classes/Cetera/Mcp/Dev.php:67"
+            ],
+            "readCount": 1
+        },
+        {
+            "key": "mcp_shots_url",
+            "documented": true,
+            "description": "Адрес службы снимков (Playwright), с неё screenshot получает PNG. В dev-окружении это сервис shots; вне docker ставят адрес запущенной службы",
+            "example": "http://shots:3000",
+            "disabledInFaq": true,
+            "type": "string",
+            "readIn": [
+                "cms/include/classes/Cetera/Mcp/Dev.php:495"
+            ],
+            "readCount": 1
         },
         {
             "key": "memcache_server",

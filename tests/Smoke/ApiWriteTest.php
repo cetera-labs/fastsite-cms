@@ -665,6 +665,57 @@ final class ApiWriteTest extends TestCase
         $this->assertSame(404, $code, $text);
     }
 
+    /**
+     * q оставляет в списке материалы, где подстрока встречается в названии, alias,
+     * коротком или полном тексте. total считает найденное, поэтому список остаётся
+     * постраничным, а маска LIKE из знаков % и _ не получается.
+     */
+    public function testMaterialsFilterBySubstring(): void
+    {
+        $section = $this->newSection();
+        $needle = $this->alias('q');
+
+        $found = [
+            'в названии' => $this->newMaterial((int)$section['id'], ['name' => 'Материал ' . $needle]),
+            'в alias'    => $this->newMaterial((int)$section['id'], ['name' => 'Название без строки', 'alias' => $needle . '-alias']),
+            'в коротком' => $this->newMaterial((int)$section['id'], ['name' => 'Третье название', 'short' => 'Ищут по строке ' . $needle]),
+            'в тексте'   => $this->newMaterial((int)$section['id'], ['name' => 'Четвёртое название', 'text' => '<p>В тексте есть ' . $needle . '</p>']),
+        ];
+        $this->newMaterial((int)$section['id'], ['name' => 'Под строку не попадает']);
+
+        [$code, $data, $text] = $this->get('/api/material?catalog=' . $section['id'] . '&q=' . $needle);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(count($found), (int)$data['total'], $text);
+        $this->assertEqualsCanonicalizing(
+            array_map('intval', array_column($found, 'id')),
+            array_column($data['data'], 'id'),
+            'Поиск q оставил не те материалы: ' . $text
+        );
+
+        [$code, $upper, $text] = $this->get('/api/material?catalog=' . $section['id'] . '&q=' . strtoupper($needle));
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(count($found), (int)$upper['total'], 'Поиск в верхнем регистре изменил число найденных');
+
+        // % и _ экранируют: иначе условие превращается в «любой материал»
+        [$code, $masked, $text] = $this->get('/api/material?catalog=' . $section['id'] . '&q=' . rawurlencode('%'));
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(0, (int)$masked['total'], 'Знак % сработал как маска LIKE: ' . $text);
+
+        [$code, $paged, $text] = $this->get('/api/material?catalog=' . $section['id'] . '&q=' . $needle . '&items_per_page=2');
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(count($found), (int)$paged['total'], 'Постраничность поиска потеряла общий счёт: ' . $text);
+        $this->assertCount(2, $paged['data'], $text);
+
+        [$code, $none, $text] = $this->get('/api/material?catalog=' . $section['id'] . '&q=' . $this->alias('none'));
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(0, (int)$none['total'], $text);
+
+        [$code, $all, $text] = $this->get('/api/material?catalog=' . $section['id']);
+        $this->assertSame(200, $code, $text);
+        $this->assertSame(count($found) + 1, (int)$all['total'], 'Без q список изменился');
+    }
+
     public function testWrongMaterialValuesAnswerPerField(): void
     {
         $section = $this->newSection();

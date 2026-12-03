@@ -7,10 +7,11 @@ Docker-окружение, в котором CMS из репозитория с�
 ## Файлы
 
 - `dev.sh` — команды: `up`, `down`, `reset`, `build`, `install`, `test`, `phpstan`, `manifests`,
-  `spec`, `spec-capture`, `e2e`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`,
+  `spec`, `spec-capture`, `e2e`, `shots`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`,
   `manifests`, `spec-capture` и `php` аргументы уходят внутрь контейнера.
 - `docker-compose.yml` — `php` (php-fpm), `nginx`, `db` (MariaDB), `mailcatcher`, `memcached`,
-  `e2e`. Репозиторий подмонтирован в `/var/www/site/vendor/cetera-labs/cetera-cms`.
+  `e2e`, `shots` (служба снимков для MCP-инструмента `screenshot`, профиль `e2e`). Репозиторий
+  подмонтирован в `/var/www/site/vendor/cetera-labs/cetera-cms`.
 - `php/Dockerfile` — образ php-fpm: официальный `php` плюс расширения боевого образа.
 - `nginx/site.conf` — повторяет правила боевого nginx (`common/fpm_ceteracms.conf`): всё, что не
   находится файлом, уходит во фронт-офис `cms/fo.php`, скрипты плагинов и тем — через
@@ -18,8 +19,9 @@ Docker-окружение, в котором CMS из репозитория с�
 - `bin/build.sh` — собирает `www/cms` из репозитория симлинками, склеивает `css/global.css` и
   `js/vendor.js`, ссылает собранный новый back-office. Повторяет target `dist` из `build.xml`.
 - `bin/install.sh` — проходит мастер `cms/setup.php` запросами его интерфейса.
-- `bin/api-user.php` — готовит сайт к работе с REST API: пишет `api_jwt_key` в `.prefs` и заводит
-  пользователя `agent` (пароль `agent`) в группе API. Запускает `bin/install.sh`.
+- `bin/api-user.php` — готовит сайт к работе с REST API и MCP-сервером: пишет `api_jwt_key` в
+  `.prefs`, заводит пользователя `agent` (пароль `agent`) в группе API и включает `mcp_dev_tools`
+  с `mcp_shots_url`. Запускает `bin/install.sh`.
 - `gen-manifests.php` — справочник CMS для агентов, пишет `manifests/*.json`.
 - `gen-spec.php` — описание REST API: собирает `openapi.yaml` по docblock'ам контроллеров
   `Cetera\Api\*` и примерам из `spec-examples/`; вывод детерминирован.
@@ -37,7 +39,8 @@ Docker-окружение, в котором CMS из репозитория с�
 - Порты и версия PHP меняются переменными: `DEV_HTTP_PORT` (8090), `DEV_MAIL_PORT` (10081),
   `DEV_DB_PORT` (53307), `DEV_PHP_VERSION` (`8.4-fpm`).
 - Это же окружение поднимает CI (`.github/workflows/tests.yml`), поэтому команда, которая не
-  работает локально через `dev.sh`, не заработает и в пайплайне.
+  работает локально через `dev.sh`, не заработает и в пайплайне. `shots` в CI не поднимается:
+  `McpServerTest` проверяет dev-инструменты на `page_html`, а снимок — только руками.
 - Docker Desktop на Hyper-V при первом монтировании каталога спрашивает разрешение на доступ к
   файлам. Если `up` висит на старте контейнеров — проверить, нет ли такого окна, иначе
   перезапустить Docker Desktop.
