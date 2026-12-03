@@ -34,6 +34,11 @@ npm run build:desktop   # прод-сборка в build/cms/ui и build/ui.html
 
 - `.npmrc` задаёт `legacy-peer-deps=true`: без него npm 7+ ставит внутрь `@sencha/ext-webpack-plugin`
   лишний webpack 4 (peer от старого `html-webpack-plugin`).
+- `overrides` в `package.json` держат транзитивные пакеты сборки (cross-spawn, shell-quote,
+  follow-redirects, launch-editor, fast-uri, brace-expansion, http-proxy-middleware, terser) на
+  исправленных версиях — ими закрыты алерты Dependabot. Обновлять лок без перестановки
+  `node_modules` так: `npm install --package-lock-only --@sencha:registry=https://sencha.myget.org/F/gpl/npm/`.
+  Без флага npm падает с `ETARGET` — `@sencha/*` лежат только в GPL-фиде Sencha.
 - Пакеты `@sencha/*` берутся из публичного GPL-фида `sencha.myget.org`, он прописан в lock-файле.
 - Postinstall `@sencha/cmd` на Node 20+ молча не срабатывает (spawn `npm.cmd` без shell), и сборка
   падает с `sencha.exe ENOENT`. Поставить вручную: в `node_modules/@sencha/cmd` выполнить

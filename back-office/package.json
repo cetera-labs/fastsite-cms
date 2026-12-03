@@ -61,6 +61,17 @@
   "overrides": {
     "@sencha/ext-webpack-plugin": {
       "html-webpack-plugin": "$html-webpack-plugin"
-    }
+    },
+    "cross-spawn@6": "^6.0.7",
+    "cross-spawn@7": "^7.1.0",
+    "shell-quote": "^1.11.0",
+    "follow-redirects": "^1.16.1",
+    "launch-editor": "^2.14.2",
+    "fast-uri": "^3.1.9",
+    "brace-expansion@1": "^1.1.21",
+    "brace-expansion@2": "^2.1.7",
+    "http-proxy-middleware@2": "^2.0.11",
+    "terser@4": "^4.8.2",
+    "terser@5": "^5.51.3"
   }
 }
