@@ -193,8 +193,8 @@ class Protocol
         return [
             'protocolVersion' => in_array($asked, self::REVISIONS, true) ? $asked : self::LATEST,
             'capabilities' => [
-                // список инструментов меняется только вместе с настройкой mcp_dev_tools,
-                // а сообщений об этом сервер не рассылает
+                // список инструментов меняется настройкой mcp_dev_tools и тем, что
+                // зарегистрировали плагины, - сообщений об этом сервер не рассылает
                 'tools' => ['listChanged' => false],
             ],
             'serverInfo' => [

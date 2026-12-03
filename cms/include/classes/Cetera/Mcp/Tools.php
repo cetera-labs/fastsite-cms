@@ -27,6 +27,9 @@ use Cetera\User;
  * не переносит. Ошибку поля сообщают в результате (isError), а не кодом JSON-RPC: так
  * клиент правит значение и повторяет вызов.
  *
+ * Плагины добавляют свои инструменты в реестр Tools::register(): описания от них
+ * идут в тот же tools/list, а вызываются они тем же кодом, что и инструменты ядра.
+ *
  * @package FastsiteCMS
  */
 class Tools
@@ -36,6 +39,25 @@ class Tools
 
     /** Разделов и материалов в одном ответе не больше */
     private const PAGE_LIMIT = 100;
+
+    /** Инструменты ядра: их имена заняты и не достанутся плагину */
+    private const CORE_NAMES = [
+        'get_site_schema', 'list_sections', 'find_materials', 'get_material',
+        'create_material', 'update_material', 'move_section', 'get_widget_docs',
+        'render_widget',
+    ];
+
+    /** Имя инструмента: строчные буквы, цифры и подчёркивание - как в инструментах ядра */
+    private const NAME_PATTERN = '/^[a-z0-9_]{3,64}$/';
+
+    /** Сколько инструментов может принести один плагин: список не должен разрастись без меры */
+    private const PLUGIN_LIMIT = 20;
+
+    /** @var array<string,array{description:array<string,mixed>,handler:callable,plugin:string}> инструменты плагинов */
+    private static $registered = [];
+
+    /** @var array<string,string> почему описание не приняли: имя => причина */
+    private static $rejected = [];
 
     /** @var Api контроллеры API внутри процесса */
     private $api;
@@ -76,6 +98,13 @@ class Tools
             $tools = array_merge($tools, $this->dev->definitions());
         }
 
+        foreach (self::$registered as $tool) {
+            $description = $tool['description'];
+            // по _meta агент видит, чей код правит сайт: у инструментов ядра его нет
+            $description['_meta'] = ['plugin' => $tool['plugin']];
+            $tools[] = $description;
+        }
+
         return $tools;
     }
 
@@ -87,13 +116,13 @@ class Tools
      */
     public function names(): array
     {
-        $names = [
-            'get_site_schema', 'list_sections', 'find_materials', 'get_material',
-            'create_material', 'update_material', 'move_section', 'get_widget_docs',
-            'render_widget',
-        ];
+        $names = self::CORE_NAMES;
 
-        return Dev::allowed() ? array_merge($names, $this->dev->names()) : $names;
+        if (Dev::allowed()) {
+            $names = array_merge($names, Dev::names());
+        }
+
+        return array_merge($names, array_keys(self::$registered));
     }
 
     /**
@@ -118,6 +147,10 @@ class Tools
      */
     public function call(string $name, array $args): array
     {
+        if (isset(self::$registered[$name])) {
+            return $this->plugin($name, $args);
+        }
+
         if ($this->dev->handles($name)) {
             return $this->dev->call($name, $args);
         }
@@ -134,6 +167,172 @@ class Tools
             'render_widget'   => $this->renderWidget($args),
             default           => self::failure('Инструмент "'.$name.'" не выполняется на сервере'),
         };
+    }
+
+    // ----------------------------------------------------- инструменты плагинов
+
+    /**
+     * Добавляет инструмент плагина в список инструментов сервера.
+     *
+     * Плагин зовёт её из своего config.php через Application::registerMcpTool():
+     * initPlugins() в cms/fo.php работает раньше, чем сервер читает сообщение, поэтому
+     * инструмент попадает в tools/list сам. Напрямую Tools::register() зовут там, где
+     * имя плагина известно вызывающему, - например темы сайта и тесты.
+     *
+     * Имя обязано начинаться с имени плагина и подчёркивания: иначе два плагина спорят
+     * за одно имя, а по списку инструментов не видно, чей код правит сайт.
+     *
+     * Обработчик получает аргументы вызова и мост к контроллерам API. Запись ведут этим
+     * мостом - тогда остаются проверка значений по схеме типа, полномочия на раздел,
+     * dry_run и метка токена в журнале аудита. Ответ - Tools::result() или Tools::failure();
+     * массив обработчик может вернуть как есть, сервер оформит его сам.
+     *
+     * @param string $plugin имя плагина из каталога plugins/ - оно же префикс имени инструмента
+     * @param array{name:string,description:string,inputSchema:array} $description описание как в tools/list
+     * @param callable(array $args, Api $api): array|string $handler
+     * @return bool принято ли описание; при false инструмент в список не попадает
+     * @api
+     */
+    public static function register(string $plugin, array $description, callable $handler): bool
+    {
+        // дефисы и точки в имени каталога становятся подчёркиваниями: в имени инструмента их нет
+        $owner = preg_replace('/[^a-z0-9_]/', '_', strtolower(trim($plugin))) ?? '';
+        $name = (string)($description['name'] ?? '');
+        $key = $name !== '' ? $name : ($owner !== '' ? $owner : 'без имени');
+
+        $reason = match (true) {
+            $owner === '' => 'нужно имя плагина: оно же префикс имени инструмента',
+            !preg_match(self::NAME_PATTERN, $name) => 'имя инструмента берут из строчных букв, цифр и подчёркивания, от 3 до 64 знаков',
+            !str_starts_with($name, $owner.'_') => 'имя инструмента должно начинаться с префикса плагина "'.$owner.'_"',
+            empty($description['description']) => 'нужно описание инструмента: его читает модель, а не программа',
+            ($description['inputSchema']['type'] ?? '') !== 'object' => 'нужен inputSchema с type "object"',
+            in_array($name, self::CORE_NAMES, true) || in_array($name, Dev::names(), true) => 'такое имя занято инструментом ядра',
+            isset(self::$registered[$name]) => 'такой инструмент уже зарегистрирован плагином "'.self::$registered[$name]['plugin'].'"',
+            count(self::ownedBy($owner)) >= self::PLUGIN_LIMIT => 'от одного плагина не больше '.self::PLUGIN_LIMIT.' инструментов',
+            default => '',
+        };
+
+        if ($reason !== '') {
+            self::$rejected[$key] = $reason;
+
+            return false;
+        }
+
+        // клиент по аннотациям решает, можно ли звать инструмент без подтверждения
+        $description['annotations'] = array_merge([
+            'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false,
+        ], (array)($description['annotations'] ?? []));
+
+        self::$registered[$name] = ['description' => $description, 'handler' => $handler, 'plugin' => $owner];
+        unset(self::$rejected[$key]);
+
+        return true;
+    }
+
+    /**
+     * Убирает инструмент плагина из списка.
+     *
+     * Нужен тестам и плагину, который выключает свою возможность.
+     *
+     * @param string $name
+     * @return bool был ли инструмент в реестре
+     * @api
+     */
+    public static function unregister(string $name): bool
+    {
+        $was = isset(self::$registered[$name]);
+
+        unset(self::$registered[$name], self::$rejected[$name]);
+
+        return $was;
+    }
+
+    /**
+     * Какие инструменты добавили плагины.
+     *
+     * @return array<string,string> имя => имя плагина
+     * @api
+     */
+    public static function registered(): array
+    {
+        return array_column(self::$registered, 'plugin');
+    }
+
+    /**
+     * Почему описание не приняли: плагин молча остаётся без инструмента, и причину
+     * смотрят здесь.
+     *
+     * @return array<string,string> имя => сообщение
+     * @api
+     */
+    public static function rejections(): array
+    {
+        return self::$rejected;
+    }
+
+    /**
+     * @param string $owner имя плагина в нормализованном виде
+     * @return string[]
+     */
+    private static function ownedBy(string $owner): array
+    {
+        return array_keys(array_filter(self::$registered, static fn(array $tool) => $tool['plugin'] === $owner));
+    }
+
+    /**
+     * Выполняет инструмент плагина и следит за формой ответа.
+     *
+     * Сбой плагина - ошибка инструмента (isError), а не код JSON-RPC: клиент увидит её
+     * рядом с остальными и не потеряет сеанс. Длинный текст обрезают тем же лимитом,
+     * что и HTML виджетов, - ответ плагина не должен вытеснить из контекста остальное.
+     *
+     * @param string $name
+     * @param array $args
+     * @return array
+     */
+    private function plugin(string $name, array $args): array
+    {
+        $tool = self::$registered[$name] ?? null;
+
+        if ($tool === null) {
+            return self::failure('Инструмент "'.$name.'" не зарегистрирован на сервере');
+        }
+
+        try {
+            $result = ($tool['handler'])($args, $this->api);
+        }
+        catch (\Throwable $e) {
+            return self::failure('Инструмент "'.$name.'" не справился: '.$e->getMessage());
+        }
+
+        if (is_string($result)) {
+            $result = self::result(['text' => $result]);
+        }
+        elseif (is_array($result) && !isset($result['content'])) {
+            $result = self::result($result);
+        }
+
+        if (!is_array($result) || !isset($result['content']) || !is_array($result['content'])) {
+            return self::failure(
+                'Инструмент "'.$name.'" вернул не ответ MCP: ждём Tools::result(), Tools::failure() или массив'
+            );
+        }
+
+        $result['isError'] = (bool)($result['isError'] ?? false);
+
+        foreach ($result['content'] as $i => $block) {
+            if (($block['type'] ?? '') !== 'text' || strlen((string)($block['text'] ?? '')) <= self::HTML_LIMIT) {
+                continue;
+            }
+
+            $result['content'][$i]['text'] = substr((string)$block['text'], 0, self::HTML_LIMIT)."\n<!-- обрезано -->";
+
+            if (isset($result['structuredContent']) && is_array($result['structuredContent'])) {
+                $result['structuredContent']['truncated'] = true;
+            }
+        }
+
+        return $result;
     }
 
     // ------------------------------------------------------------- схема сайта

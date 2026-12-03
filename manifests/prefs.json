@@ -132,7 +132,7 @@
             "key": "dbcharset",
             "documented": false,
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:567"
+                "cms/include/classes/Cetera/Application.php:574"
             ],
             "readCount": 1
         },
@@ -140,7 +140,7 @@
             "key": "dbdriver",
             "documented": false,
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:554",
+                "cms/include/classes/Cetera/Application.php:561",
                 "cms/include/setup.php:188"
             ],
             "readCount": 2
@@ -152,8 +152,8 @@
             "example": "localhost",
             "type": "string",
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:541",
-                "cms/include/classes/Cetera/Application.php:553",
+                "cms/include/classes/Cetera/Application.php:548",
+                "cms/include/classes/Cetera/Application.php:560",
                 "cms/include/classes/Cetera/Theme.php:434",
                 "cms/setup.php:188"
             ],
@@ -165,8 +165,8 @@
             "example": "xbit_new",
             "type": "string",
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:542",
-                "cms/include/classes/Cetera/Application.php:550",
+                "cms/include/classes/Cetera/Application.php:549",
+                "cms/include/classes/Cetera/Application.php:557",
                 "cms/include/classes/Cetera/Util.php:30",
                 "cms/include/setup.php:131",
                 "cms/setup.php:189"
@@ -178,7 +178,7 @@
             "documented": true,
             "type": "string",
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:552",
+                "cms/include/classes/Cetera/Application.php:559",
                 "cms/include/classes/Cetera/Theme.php:436",
                 "cms/include/classes/Cetera/Util.php:31",
                 "cms/setup.php:191"
@@ -191,7 +191,7 @@
             "example": "root",
             "type": "string",
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:551",
+                "cms/include/classes/Cetera/Application.php:558",
                 "cms/include/classes/Cetera/Theme.php:435",
                 "cms/setup.php:190"
             ],
@@ -204,7 +204,7 @@
             "example": "1",
             "type": "bool",
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:724"
+                "cms/include/classes/Cetera/Application.php:731"
             ],
             "readCount": 1
         },
@@ -212,7 +212,7 @@
             "key": "debug_sql",
             "documented": false,
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:563"
+                "cms/include/classes/Cetera/Application.php:570"
             ],
             "readCount": 1,
             "fallbackConstant": "DEBUG_SQL"
@@ -424,7 +424,7 @@
             "key": "monolog",
             "documented": false,
             "readIn": [
-                "cms/include/classes/Cetera/Application.php:689"
+                "cms/include/classes/Cetera/Application.php:696"
             ],
             "readCount": 1
         },

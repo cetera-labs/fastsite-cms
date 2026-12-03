@@ -95,6 +95,13 @@ class Application {
      * @var array
      */
     private $_plugins_loaded = false;
+
+    /**
+     * Модуль, чей config.php подключают сейчас
+     * @internal
+     * @var string|null
+     */
+    private $loading_plugin = null;
     
 	/**
 	 * Текущий сервер
@@ -1103,10 +1110,15 @@ class Application {
             $this->_plugins_loaded[] = $plugin;      
         }
 		foreach ($this->_plugins_loaded as $plugin) {
-			if (file_exists($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG)) try {
-				include($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG); 
-			} 
-			catch (\Exception $e) {
+			if (file_exists($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG)) {
+				// имя модуля нужно registerMcpTool(): инструмент обязан выйти под своим префиксом
+				$this->loading_plugin = $plugin->name;
+				try {
+					include($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG);
+				}
+				catch (\Exception $e) {
+				}
+				$this->loading_plugin = null;
 			}
 		}
 		
@@ -1141,6 +1153,26 @@ class Application {
 	{
 		$this->initPlugins();
 		return $this->_plugins_loaded;
+	}
+
+	/**
+	 * Добавляет инструмент модуля в MCP-сервер сайта (адрес POST /mcp).
+	 *
+	 * Зовут из config.php включённого модуля: имя модуля берут из подключения, а
+	 * инструмент обязан начинаться с него. Что требует описание и как вернуть ответ -
+	 * написано у Cetera\Mcp\Tools::register(); правку делают переданным мостом к
+	 * контроллерам API, чтобы остались проверка значений, права на раздел и журнал.
+	 *
+	 * Описание не приняли - инструмента в списке нет, а причину читают в
+	 * Cetera\Mcp\Tools::rejections().
+	 *
+	 * @param array $config описание инструмента для tools/list
+	 * @param callable $handler обработчик вызова
+	 * @return bool принято ли описание
+	 */
+	public function registerMcpTool($config, $handler)
+	{
+		return \Cetera\Mcp\Tools::register((string)$this->loading_plugin, (array)$config, $handler);
 	}
 	
 	public function getVersion()

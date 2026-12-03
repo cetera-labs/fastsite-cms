@@ -2,6 +2,9 @@
 namespace Cetera\Tests\Smoke;
 
 use Cetera\Tests\Support\Cms;
+use Cetera\Mcp\Api;
+use Cetera\Mcp\Protocol;
+use Cetera\Mcp\Tools;
 use GuzzleHttp\Client;
 use PHPUnit\Framework\TestCase;
 
@@ -12,6 +15,9 @@ use PHPUnit\Framework\TestCase;
  * API, список инструментов с inputSchema, dry_run перед записью и ошибку поля в результате,
  * а не кодом протокола. Правила транспорта тоже свои: только POST, уведомление без тела,
  * версию протокола из заголовка сервер проверяет.
+ *
+ * Реестр инструментов плагинов проверяют в процессе теста: над site-процессом властен
+ * только config.php установленного модуля, а на dev-сайте модулей нет.
  *
  * Тест создаёт разделы и материалы и удаляет их за собой - dev-сайт остаётся как был.
  */
@@ -453,6 +459,118 @@ final class McpServerTest extends TestCase
         $this->assertFalse($result['isError'], $text);
         $this->assertStringContainsString('<ul', (string)$result['content'][0]['text'], 'Виджет не отрисовался: ' . $text);
         $this->assertGreaterThan(0, (int)($result['structuredContent']['length'] ?? 0), $text);
+    }
+
+    /**
+     * Реестр инструментов: модуль добавляет свой инструмент, и сервер его показывает и
+     * выполняет. Имя без префикса модуля и имя инструмента ядра не проходят, а сбой
+     * обработчика остаётся ошибкой инструмента.
+     */
+    public function testPluginToolsJoinTheRegistry(): void
+    {
+        Cms::app();
+
+        $definition = static fn (string $name): array => [
+            'name'        => $name,
+            'title'       => 'Инструмент тестового модуля',
+            'description' => 'Так реестр MCP-сервера показывает инструмент плагина.',
+            'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]],
+        ];
+
+        $protocol = new Protocol(new Tools());
+        $names = ['test_orders', 'test_bridge', 'test_boom', 'test_long'];
+
+        try {
+            $this->assertTrue(
+                Tools::register('test', $definition('test_orders'),
+                    static fn (array $args): array => Tools::result(['echo' => (int)($args['id'] ?? 0)])),
+                'Описание с префиксом модуля не приняли: ' . json_encode(Tools::rejections(), JSON_UNESCAPED_UNICODE)
+            );
+
+            // мост к контроллерам API передают обработчику: правку ведут им, а не своим запросом
+            $this->assertTrue(Tools::register('test', $definition('test_bridge'),
+                static fn (array $args, Api $api): array => Tools::result([
+                    'bridge' => get_class($api), 'host' => Api::host(),
+                ])));
+
+            $tools = $protocol->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['body']['result']['tools'];
+            $byName = array_column($tools, null, 'name');
+
+            $this->assertArrayHasKey('test_orders', $byName, 'Инструмента модуля нет в tools/list');
+            $this->assertSame('test', $byName['test_orders']['_meta']['plugin'] ?? null, 'Ответ не назвал модуль');
+            $this->assertFalse(
+                $byName['test_orders']['annotations']['readOnlyHint'] ?? null,
+                'Инструмент без аннотаций сочли читающим'
+            );
+
+            $call = $this->rpcInProcess($protocol, 'test_orders', ['id' => 7]);
+
+            $this->assertFalse($call['isError'], json_encode($call, JSON_UNESCAPED_UNICODE));
+            $this->assertSame(7, $call['structuredContent']['echo'] ?? null);
+
+            $bridge = $this->rpcInProcess($protocol, 'test_bridge', []);
+            $this->assertSame(Api::class, $bridge['structuredContent']['bridge'] ?? null, json_encode($bridge));
+            $this->assertStringStartsWith('http', (string)($bridge['structuredContent']['host'] ?? ''));
+
+            // имена без префикса модуля не принимают, и причину называют
+            $this->assertFalse(Tools::register('test', $definition('orders'), static fn (): array => Tools::result([])));
+            $this->assertStringContainsString('префикса', (string)(Tools::rejections()['orders'] ?? ''));
+
+            // вторым тем же именем инструмент не перекрывают: иначе плагин подменил бы чужой
+            $this->assertFalse(Tools::register('test', $definition('test_orders'), static fn (): array => Tools::result([])));
+            $this->assertStringContainsString('уже зарегистрирован', (string)(Tools::rejections()['test_orders'] ?? ''));
+
+            // имя инструмента ядра занято, даже если префикс подошёл
+            $this->assertFalse(Tools::register('get', $definition('get_material'), static fn (): array => Tools::result([])));
+            $this->assertStringContainsString('занято', (string)(Tools::rejections()['get_material'] ?? ''));
+
+            // сбой обработчика - ошибка инструмента в ответе, а не код JSON-RPC
+            Tools::register('test', $definition('test_boom'), static function (): array {
+                throw new \Exception('модуль не справился');
+            });
+            $boom = $this->rpcInProcess($protocol, 'test_boom', []);
+
+            $this->assertTrue($boom['isError'], 'Сбой модуля прошёл как успех');
+            $this->assertStringContainsString('модуль не справился', (string)($boom['content'][0]['text'] ?? ''));
+
+            // длинный ответ обрезают тем же лимитом, что и HTML виджетов
+            Tools::register('test', $definition('test_long'), static fn (): array => Tools::result(
+                ['text' => str_repeat('a', Tools::HTML_LIMIT + 100)]
+            ));
+            $long = $this->rpcInProcess($protocol, 'test_long', []);
+
+            $this->assertTrue($long['structuredContent']['truncated'] ?? null, 'Длинный ответ модуля не обрезали');
+            $this->assertLessThanOrEqual(Tools::HTML_LIMIT + 40, strlen((string)$long['content'][0]['text']));
+
+            // живой сервер отвечает своим процессом: то, что добавил тест, к нему не попало
+            $this->assertNotContains('test_orders', $this->toolNames(), 'Инструмент теста виден живому серверу');
+        } finally {
+            foreach ($names as $name) {
+                Tools::unregister($name);
+            }
+        }
+
+        $this->assertSame([], array_intersect_key(Tools::registered(), array_flip($names)), 'Инструменты теста остались в реестре');
+    }
+
+    /**
+     * Вызов инструмента в процессе теста: тот же Protocol, что работает по адресу /mcp.
+     *
+     * @return array результат tools/call
+     */
+    private function rpcInProcess(Protocol $protocol, string $name, array $args): array
+    {
+        $answer = $protocol->handle([
+            'jsonrpc' => '2.0',
+            'id'      => ++self::$seq,
+            'method'  => 'tools/call',
+            'params'  => ['name' => $name, 'arguments' => $args],
+        ]);
+
+        $this->assertSame(200, $answer['status'], json_encode($answer, JSON_UNESCAPED_UNICODE));
+        $this->assertArrayHasKey('result', $answer['body'] ?? [], 'В ответе нет результата: '.json_encode($answer));
+
+        return $answer['body']['result'];
     }
 
     /**

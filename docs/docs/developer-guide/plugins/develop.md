@@ -152,6 +152,17 @@ GROUP_ID должен быть < 0
 
 	)
 
+	$this->registerMcpTool(<array>, <closure>)
+
+Добавляет инструмент MCP-серверу (`POST /mcp`), чтобы ИИ-агент работал с данными плагина наравне с
+материалами и разделами. Первый аргумент — описание инструмента (`name`, `title`, `description`,
+`inputSchema`), второй — обработчик, который получает аргументы вызова и мост `\Cetera\Mcp\Api` к
+контроллерам API. Имя инструмента обязано начинаться с имени плагина и подчёркивания: для плагина
+`vacancies` подойдёт `vacancies_close`. Причина отказа регистрации, если инструмент не появился в
+`tools/list`, — в `\Cetera\Mcp\Tools::rejections()`.
+
+Подробности — в [MCP-сервере для ИИ-агентов]({{site.baseurl}}/docs/developer-guide/api/mcp.html).
+
 	$this→getBo()→addScript(<file>)
 
 Загружает указанный Javascript в админку.
