@@ -79,6 +79,7 @@ PHPUnit 10 (ставится в dev-сайт), конфиг `phpunit.xml.dist`, 
   **правки PHP, JS и Twig видны сразу**. Пересобирать (`build`) нужно только после изменения
   `cms/app/**/*.css` и `cms/css/main.css`/`setup.css` (склеиваются в `global.css`) или `composer.json`.
 - Новый back-office берётся из `back-office/build` — после `npm run build:desktop` виден без пересборки сайта.
+  Сборке нужен Node 20 или новее: `rimraf` в `back-office/package.json` шестой версии.
 - CMS ставится `dev/bin/install.sh`: он проходит мастер `cms/setup.php` теми же запросами, что его UI,
   без установки темы (сайт с темой по умолчанию). После мастера `install.sh` всегда запускает
   `dev/bin/api-user.php`: он пишет `api_jwt_key` в `.prefs` и заводит пользователя `agent` в группе API,
