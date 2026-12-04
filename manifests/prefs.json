@@ -263,7 +263,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:131"
+                "cms/fo.php:159"
             ],
             "readCount": 1
         },
@@ -281,8 +281,8 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:129",
-                "cms/fo.php:133"
+                "cms/fo.php:157",
+                "cms/fo.php:161"
             ],
             "readCount": 2
         },
@@ -293,7 +293,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:141"
+                "cms/fo.php:169"
             ],
             "readCount": 1
         },
@@ -305,7 +305,7 @@
             "disabledInFaq": true,
             "type": "bool",
             "readIn": [
-                "cms/fo.php:124"
+                "cms/fo.php:152"
             ],
             "readCount": 1
         },
@@ -316,7 +316,7 @@
             "disabledInFaq": true,
             "type": "string",
             "readIn": [
-                "cms/fo.php:126"
+                "cms/fo.php:154"
             ],
             "readCount": 1
         },
@@ -363,6 +363,63 @@
                 "cms/include/editors/ckeditor/config.php:54"
             ],
             "readCount": 2
+        },
+        {
+            "key": "llms_full_limit",
+            "documented": true,
+            "description": "Сколько материалов выложить текстами. По умолчанию 100",
+            "example": "100",
+            "disabledInFaq": true,
+            "type": "int"
+        },
+        {
+            "key": "llms_off",
+            "documented": true,
+            "description": "Не отдавать оба адреса. Ставят на сайтах, где контент закрыт для моделей",
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool",
+            "readIn": [
+                "cms/include/classes/Cetera/Llms/Generator.php:97",
+                "cms/include/classes/Cetera/Llms/Generator.php:115"
+            ],
+            "readCount": 2
+        },
+        {
+            "key": "llms_section_limit",
+            "documented": true,
+            "description": "Сколько материалов называть под разделом. По умолчанию 20",
+            "example": "20",
+            "disabledInFaq": true,
+            "type": "int"
+        },
+        {
+            "key": "llms_text_limit",
+            "documented": true,
+            "description": "Сколько знаков текста брать у одного материала. По умолчанию 15000",
+            "example": "15000",
+            "disabledInFaq": true,
+            "type": "int"
+        },
+        {
+            "key": "llms_texts_off",
+            "documented": true,
+            "description": "Не выкладывать тексты материалов: /llms-full.txt отвечает 404, карта разделов остаётся",
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool"
+        },
+        {
+            "key": "llms_ttl",
+            "documented": true,
+            "description": "Сколько секунд живёт готовая карта. Без настройки файл собирают на каждый запрос, и правка материала видна сразу",
+            "example": "3600",
+            "disabledInFaq": true,
+            "type": "int",
+            "readIn": [
+                "cms/include/classes/Cetera/Llms/Generator.php:357"
+            ],
+            "readCount": 1
         },
         {
             "key": "mcp_dev_tools",

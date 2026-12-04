@@ -20,7 +20,7 @@
 | `themes/example/default.php` | сборка главной страницы темы |
 | `themes/example/quotes.php` | своя страница `/quotes` через фронт-офис |
 | `themes/example/classes/` | PHP-класс темы, тот же префикс автозагрузки |
-| `themes/example/design/` | каркас и шаблоны страниц на Twig |
+| `themes/example/design/` | каркас и шаблоны страниц на Twig, JSON-LD `WebSite` и `Organization` в шапке |
 | `themes/example/widgets/quotes/` | переопределение шаблона виджета в теме |
 
 ## Правила

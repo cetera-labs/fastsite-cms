@@ -133,6 +133,11 @@ final class ExamplesTest extends TestCase
         $this->assertStringNotContainsString('<dl>', $body, 'страница всё ещё зовёт шаблон плагина');
         $this->assertStringContainsString(self::SEED_QUOTE, $body, 'виджет плагина не вывел данные');
         $this->assertStringNotContainsString('widget-error', $body);
+        // тему проверяют и на разметку: страница целиком описана JSON-LD (CCTM-1635)
+        $this->assertStringContainsString('application/ld+json', $body, 'тема не вывела JSON-LD о сайте');
+        $this->assertStringContainsString('"@type":"WebSite"', $body);
+        $this->assertStringContainsString('"@type":"Organization"', $body);
+        $this->assertStringContainsString('rel="describedby"', $body, 'ядро не указало на карту сайта');
     }
 
     public function testThemePageUsesPluginVariant(): void

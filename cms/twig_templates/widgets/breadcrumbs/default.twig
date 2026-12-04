@@ -1,10 +1,12 @@
 {# стандартная foundation-верстка #}
 {% block html %}
-	<ul class="breadcrumbs">
+	{# путь по разделам как BreadcrumbList: по нему читатель понимает иерархию сайта #}
+	<ul class="breadcrumbs" itemscope itemtype="https://schema.org/BreadcrumbList">
 	{% for c in widget.items %}
 
-		<li{% if loop.last %} class="current"{% endif %}>
-			<a href="{% if c.url is defined %}{{ c.url }}{% endif %}">{{ c.name|striptags }}</a>
+		<li{% if loop.last %} class="current"{% endif %} itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+			<a href="{% if c.url is defined %}{{ c.url }}{% endif %}"{% if c.url is defined %} itemprop="item"{% endif %}><span itemprop="name">{{ c.name|striptags }}</span></a>
+			<meta itemprop="position" content="{{ loop.index }}">
 		</li>
 
 	{% endfor %}	

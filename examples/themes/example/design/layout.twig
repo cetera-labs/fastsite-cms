@@ -12,6 +12,28 @@
         {{ application.showMeta('keywords') }}
         {{ application.showCSS() }}
         {{ application.showHeadStrings() }}
+
+        {# JSON-LD о самом сайте. Микроразметку материала даёт ядро в widgets/material, а
+           страницу целиком описывает тема: ей видно имя сайта, адрес и издателя. #}
+        {% set site_url = 'http' ~ ((s.HTTPS ?? 'off') != 'off' ? 's' : '') ~ '://' ~ (s.SERVER_NAME ?? s.HTTP_HOST ?? 'localhost') ~ '/' %}
+        <script type="application/ld+json">{{ {
+            '@context': 'https://schema.org',
+            '@graph': [
+                {
+                    '@type': 'WebSite',
+                    '@id': site_url ~ '#website',
+                    'url': site_url,
+                    'name': server.name,
+                    'description': server.meta_description|default('')|striptags|trim
+                },
+                {
+                    '@type': 'Organization',
+                    '@id': site_url ~ '#organization',
+                    'name': server.name,
+                    'url': site_url
+                }
+            ]
+        }|json_encode(constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES'))|raw }}</script>
     {% endblock %}
   </head>
   <body>

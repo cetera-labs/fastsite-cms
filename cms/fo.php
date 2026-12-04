@@ -115,6 +115,34 @@ $application->route('/robots.txt',  function() {
 	
 } );
 
+// карта сайта для языковых моделей (CCTM-1635): публичный адрес рядом с robots.txt
+$application->route('/llms\.txt',  function() {
+
+	// карту считают до заголовков: выключенная настройкой llms_off карта отвечает 404
+	$text = \Cetera\Llms\Generator::map();
+
+	header('HTTP/1.0 200 OK');
+	header('Content-type: text/plain; charset=utf-8');
+	echo $text;
+	return true;
+	
+} );
+
+// тот же указатель, но с полными текстами материалов
+$application->route('/llms-full\.txt',  function() {
+
+	$text = \Cetera\Llms\Generator::full();
+
+	header('HTTP/1.0 200 OK');
+	header('Content-type: text/plain; charset=utf-8');
+	echo $text;
+	return true;
+	
+} );
+
+// модель находит карту по ссылке в шапке, а не угадывая адрес
+$application->addHeadString('<link rel="describedby" href="/llms.txt">');
+
 $application->setFrontOffice();
 $application->connectDb();
 $application->initSession();

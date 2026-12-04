@@ -46,3 +46,8 @@
   `manifests/widgets.json`.
 - Базовый шаблон с вариантом верстки и его переопределение в теме — `examples/`, проверяет
   `tests/Smoke/ExamplesTest.php`.
+- Микроразметка `schema.org`: `widgets/material/default.twig` и `widgets/material/card.twig` несут
+  `Article` (`headline`, `datePublished`, `image`, `articleBody`), `widgets/breadcrumbs/default.twig` —
+  `BreadcrumbList` с `position`. Атрибуты и `<meta>` ставят к уже существующим тегам и классам: на них
+  рассчитан CSS тем, переставлять их нельзя. Тема, переопределившая шаблон виджета, кладёт разметку
+  сама. Разметку проверяет `tests/Smoke/LlmsTest.php`, JSON-LD всей страницы — в теме (`docs/docs/developer-guide/api/llms-txt.md`).

@@ -24,3 +24,5 @@ has_children: true
   описание всех эндпоинтов (`openapi.yaml`), которое сайт отдаёт по `GET /api/spec`.
 - [MCP-сервер для ИИ-агентов]({{site.baseurl}}/docs/developer-guide/api/mcp.html) — адрес `POST /mcp`:
   инструменты схемы, разделов, материалов и виджетов поверх тех же контроллеров API.
+- [Карта сайта llms.txt]({{site.baseurl}}/docs/developer-guide/api/llms-txt.html) — открытые адреса
+  `/llms.txt` и `/llms-full.txt` с разделами, материалами и их текстами для языковых моделей.

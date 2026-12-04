@@ -2,14 +2,18 @@
 {% if widget.material %}
 <div class="background-primary padding-vertical-20">
   <div class="grid-container">
-	<div class="grid-x grid-padding-x">
+	{# карточка материала тоже остаётся Article: её читают поисковики и языковые модели #}
+	<div class="grid-x grid-padding-x" itemscope itemtype="https://schema.org/Article">
 	  <div class="cell medium-14 align-self-middle">
-		<h2 class="text-white">{{ widget.material.name|raw }}</h2>
-		<div class="text-white">
+		<h2 class="text-white" itemprop="headline">{{ widget.material.name|raw }}</h2>
+		{% if widget.material.dat %}
+		<meta itemprop="datePublished" content="{{ widget.material.dat|date('Y-m-d') }}">
+		{% endif %}
+		<div class="text-white" itemprop="articleBody">
 			{{ widget.material.text|raw }}
 		</div>
 	  </div>
-	  <div class="cell medium-8 medium-offset-2 show-for-medium">{% if widget.material.pic %}<img src="{{ widget.material.pic }}" style="width: 100%;">{% endif %}</div>
+	  <div class="cell medium-8 medium-offset-2 show-for-medium">{% if widget.material.pic %}<img src="{{ widget.material.pic }}" style="width: 100%;" itemprop="image">{% endif %}</div>
 	</div>
   </div>
 </div>

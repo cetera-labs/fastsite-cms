@@ -3,16 +3,24 @@
 {% block html %}
 {% if widget.getMaterial %}
 
-	<h1>{{ widget.material.name|raw }}</h1>
+	{# разметка schema.org: материал читают и как страницу, и как Article #}
+	<article itemscope itemtype="https://schema.org/Article">
+	<meta itemprop="mainEntityOfPage" content="{{ widget.material.url }}">
+	<h1 itemprop="headline">{{ widget.material.name|raw }}</h1>
+	{% if widget.material.dat %}
+	<meta itemprop="datePublished" content="{{ widget.material.dat|date('Y-m-d') }}">
+	{% endif %}
 	
 	<div class="content">
 		{% if widget.getParam('show_pic') and widget.material.pic %}
 		<div class="left picture">
-			<img src="{{ widget.material.pic }}" />
+			<img src="{{ widget.material.pic }}" itemprop="image" />
 		</div>
 		{% endif %}
 		
-		{{ widget.material.text|raw }}
+		<div itemprop="articleBody">
+			{{ widget.material.text|raw }}
+		</div>
 			
 		{% block share %}
 		{% if widget.getParam('share_buttons') %}
@@ -29,6 +37,7 @@
 		{% endif %}	
 		{% endblock %}
 	</div>
+	</article>
 
 {% endif %}
 {% endblock %}

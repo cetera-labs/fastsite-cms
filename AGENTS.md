@@ -31,27 +31,27 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
   `CMSROOT` указывает туда; legacy-режим с `DOCROOT/library` удалён (`COMPOSER_INSTALL` всегда `true`, константа осталась для совместимости).
   Пути берут из констант `cms/include/constants.php` (`DOCROOT`, `WWWROOT`, `CMS_DIR`, `VENDOR_PATH`), не из строк в коде.
 - **Точки входа.** `cms/fo.php` — фронт-офис: маршруты `/imagetransform/...`, `/api/entity/...`,
-  `/api/...` (контроллеры `Cetera\Api\*`) и `/mcp` (`Cetera\Mcp\*` — MCP-сервер для ИИ-агентов),
-  затем шаблоны активной темы. `cms/index.php` — админка. `cms/api.php` — старый JSON API по
-  параметру `mode`. `cms/widget.php` — один виджет через AJAX.
+  `/api/...` (контроллеры `Cetera\Api\*`), `/mcp` (`Cetera\Mcp\*` — MCP-сервер) и открытые текстовые
+  `/robots.txt`, `/llms.txt`, `/llms-full.txt` (`Cetera\Llms\Generator`), затем шаблоны активной темы.
+  `cms/index.php` — админка. `cms/api.php` — старый JSON API по параметру `mode`. `cms/widget.php` — виджет через AJAX.
 - **Схема контента.** `Cetera\SiteSchema` отдаёт типы материалов, их поля и дерево разделов через
   `GET /api/structure`; по ней видно, какие поля вообще можно писать.
 - **Запись контента.** `/api/catalog/*` и `/api/material/*` (`Cetera\Api\CatalogController`,
   `MaterialController`) пишут штатными классами CMS; `dry_run=1` показывает изменение без записи.
-- **Авторизация API.** Действия `Cetera\Api\*` закрыты по умолчанию: открытый контроллер только то,
-  что он сам перечислил в `$publicActions`. Токен выдаёт `POST /api/getToken` (группа `GROUP_API`),
-  ключ и лимиты — настройки `api_*` в `.prefs`; подробности — в `docs/docs/developer-guide/api/`.
+- **Авторизация API.** Действия `Cetera\Api\*` закрыты: открыто то, что контроллер перечислил в
+  `$publicActions`. Токен выдаёт `POST /api/getToken` (группа `GROUP_API`), ключ и лимиты — `api_*` в `.prefs`.
 - **Описание API.** `openapi.yaml` в корне пакета собирает `dev/gen-spec.php` по коду контроллеров и
   живым ответам; сайт отдаёт его без токена по `GET /api/spec`, расхождение ловит `tests/Smoke/ApiSpecTest.php`.
+- **Карта сайта для моделей.** `/llms.txt` называет видимые разделы и опубликованные материалы,
+  `/llms-full.txt` добавляет их тексты в markdown (`Cetera\Llms\Markdown`). Сборщик в ядре, как MCP-сервер:
+  адрес должен быть на любом сайте. Закрывают настройки `llms_off` и `llms_texts_off`.
 - **Конфиг сайта** — ini-файл `DOCROOT/.prefs` (плюс `.prefs.local` в разработке), читается
   `$application->getVar()`; параметры описаны в `FAQ.txt` и в `manifests/prefs.json`.
-- **Локализация.** исходные строки — на русском (`$translator->_('...')`), переводы в `cms/lang/`.
-  Комментарии и тексты файлов — тоже на русском.
+- **Локализация.** исходные строки — на русском (`$translator->_('...')`), переводы в `cms/lang/`, комментарии тоже.
 - **Схема БД** — XML (`cms/.dbschema/core.xml`, `schema.xml` плагинов и тем), приводится к БД
   через `Cetera\Schema`. Миграций нет: изменил таблицы — поправь `core.xml`.
-- **Задачи** — Jira-проект **CCTM** (https://pm.cetera.ru/projects/CCTM), ключи `CCTM-N`,
-  REST — `https://pm.cetera.ru/rest/api/2/...`. Заголовок коммита — строка истории изменений:
-  `CCTM-N Что изменилось`.
+- **Задачи** — Jira-проект **CCTM** (https://pm.cetera.ru/projects/CCTM), ключи `CCTM-N`, REST —
+  `https://pm.cetera.ru/rest/api/2/...`. Заголовок коммита — строка истории изменений: `CCTM-N Что изменилось`.
 - **CI** — GitHub Actions: `tests.yml` гоняет PHPUnit, PHPStan и Playwright в том же Docker-окружении
   на каждый push и pull request, `version.yml` проверяет тег релиза, `packagist.yml` обновляет пакет.
 - **Релиз** — константа `VERSION` в `cms/include/common.php` и тег с тем же номером;

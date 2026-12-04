@@ -54,7 +54,8 @@ parent: Руководство разработчика
 
 	**Эталонный пример темы лежит в репозитории** — `examples/themes/example`: `info.json`, `bootstrap.php`
 	с `addCSS()` и своей функцией Twig, `default.php` для главной страницы, своя страница `quotes.php`
-	(адрес `/quotes`), PHP-класс в `classes/Example/`, шаблоны страниц в `design/`, переопределение шаблона
+	(адрес `/quotes`), PHP-класс в `classes/Example/`, шаблоны страниц в `design/` с JSON-LD `WebSite` и
+	`Organization` в шапке, переопределение шаблона
 	виджета в `widgets/quotes/` и стили в `css/`. Её включают на dev-сайте при каждом прогоне smoke-тестов —
 	`tests/Smoke/ExamplesTest.php`.
 
