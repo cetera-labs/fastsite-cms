@@ -1,0 +1,37 @@
+{# Тема переопределяет верстку цитат: блок идёт в своей рамке #}
+{#
+    Файл лежит в themes/<тема>/widgets/quotes/ и потому важнее шаблона плагина: getTwig()
+    ставит каталоги виджетов в пространство @widget в порядке тема -> плагины -> ядро.
+
+    Здесь пишут полную разметку, а не наследование от default. Когда пользователь выбирает
+    вариант верстки (compact.twig), Templateable::_getHtml() подставляет переменной default
+    этот же файл темы, и extends вернулся бы в него же - до исчерпания памяти. Поэтому
+    обертку x-cetera-widget повторяют сами, а блок html оставляют: вариант верстки
+    переопределит только его.
+
+    Своей ценой: правки верстки из плагина в тему больше не приходят - за этим файл и нужен.
+#}
+<div class="x-cetera-widget quotes example-theme-quotes">
+{% block html %}
+
+    {% set quotes = widget.getQuotes() %}
+
+    {% if quotes is not empty %}
+    <div class="{{ widget.getParam('css_class') }}">
+        {% if widget.widgetTitle %}
+        <h2>{{ widget.widgetTitle }}</h2>
+        {% endif %}
+
+        {% for q in quotes %}
+        <blockquote class="example-theme-quotes__item">
+            <p>{{ q.quote }}</p>
+            {% if q.author %}
+            <footer>{{ q.author }}</footer>
+            {% endif %}
+        </blockquote>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+{% endblock %}
+</div>

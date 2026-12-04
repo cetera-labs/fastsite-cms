@@ -2,8 +2,6 @@
 namespace Cetera\Tests\Smoke;
 
 use Cetera\Tests\Support\Cms;
-use GuzzleHttp\Client;
-use GuzzleHttp\Cookie\CookieJar;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -13,35 +11,6 @@ use PHPUnit\Framework\TestCase;
  */
 final class HttpTest extends TestCase
 {
-    private static ?CookieJar $session = null;
-
-    private static function client(): Client
-    {
-        return new Client(['base_uri' => Cms::url(), 'http_errors' => false, 'allow_redirects' => false, 'timeout' => 30]);
-    }
-
-    /** Сессия администратора, созданного dev/bin/install.sh */
-    private static function session(): CookieJar
-    {
-        if (!self::$session) {
-            $jar = new CookieJar();
-            $response = self::client()->post('/cms/include/action_login.php', [
-                'cookies' => $jar,
-                'form_params' => [
-                    'login'  => getenv('DEV_ADMIN_LOGIN') ?: 'admin',
-                    'pass'   => getenv('DEV_ADMIN_PASSWORD') ?: 'admin',
-                    'locale' => 'ru',
-                ],
-            ]);
-            $data = json_decode((string)$response->getBody(), true);
-            if (empty($data['success'])) {
-                throw new \RuntimeException('Не удалось войти в админку: ' . $response->getBody());
-            }
-            self::$session = $jar;
-        }
-        return self::$session;
-    }
-
     private static function assertNoPhpErrors(string $body): void
     {
         self::assertDoesNotMatchRegularExpression('/(Fatal error|Warning|Notice|Deprecated|Stack trace):/i', $body);
@@ -49,7 +18,7 @@ final class HttpTest extends TestCase
 
     public function testFrontPage(): void
     {
-        $response = self::client()->get('/');
+        $response = Cms::client()->get('/');
         $body = (string)$response->getBody();
         $this->assertSame(200, $response->getStatusCode(), $body);
         $this->assertStringContainsString('<html', $body);
@@ -58,7 +27,7 @@ final class HttpTest extends TestCase
 
     public function testBackOfficeLoginPage(): void
     {
-        $response = self::client()->get('/cms/index.php');
+        $response = Cms::client()->get('/cms/index.php');
         $body = (string)$response->getBody();
         $this->assertSame(200, $response->getStatusCode(), $body);
         $this->assertStringContainsString('/cms/js/app.js', $body);
@@ -67,7 +36,7 @@ final class HttpTest extends TestCase
 
     public function testWrongPasswordIsRejected(): void
     {
-        $response = self::client()->post('/cms/include/action_login.php', [
+        $response = Cms::client()->post('/cms/include/action_login.php', [
             'form_params' => ['login' => 'admin', 'pass' => 'wrong-' . uniqid(), 'locale' => 'ru'],
         ]);
         $data = json_decode((string)$response->getBody(), true);
@@ -77,7 +46,7 @@ final class HttpTest extends TestCase
 
     public function testBackOfficeStartPage(): void
     {
-        $response = self::client()->get('/cms/include/welcome_new.php', ['cookies' => self::session()]);
+        $response = Cms::client()->get('/cms/include/welcome_new.php', ['cookies' => Cms::adminSession()]);
         $body = (string)$response->getBody();
         $this->assertSame(200, $response->getStatusCode(), $body);
         self::assertNoPhpErrors($body);
@@ -112,7 +81,7 @@ final class HttpTest extends TestCase
     #[DataProvider('dataEndpoints')]
     public function testBackOfficeDataEndpoint(string $url): void
     {
-        $response = self::client()->get('/cms/include/' . $url, ['cookies' => self::session()]);
+        $response = Cms::client()->get('/cms/include/' . $url, ['cookies' => Cms::adminSession()]);
         $body = (string)$response->getBody();
         $this->assertSame(200, $response->getStatusCode(), strip_tags($body));
         self::assertNoPhpErrors($body);
@@ -121,7 +90,7 @@ final class HttpTest extends TestCase
 
     public function testDataEndpointRequiresLogin(): void
     {
-        $response = self::client()->get('/cms/include/data_users.php');
+        $response = Cms::client()->get('/cms/include/data_users.php');
         $this->assertStringNotContainsString('"login"', (string)$response->getBody());
     }
 }

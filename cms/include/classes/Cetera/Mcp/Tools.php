@@ -255,7 +255,12 @@ class Tools
      */
     public static function registered(): array
     {
-        return array_column(self::$registered, 'plugin');
+        $tools = [];
+        foreach (self::$registered as $name => $tool) {
+            $tools[$name] = $tool['plugin'];
+        }
+
+        return $tools;
     }
 
     /**

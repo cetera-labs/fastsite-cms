@@ -1,0 +1,31 @@
+/*
+ * Стили темы. Bootstrap подключает этот файл через addCSS(): путь строят от каталога темы,
+ * THEME_DIR. Разметка цитат в widgets/quotes/default.twig опирается на эти классы.
+ */
+
+.site-header {
+    padding: 1rem;
+    border-bottom: 1px solid #ddd;
+}
+
+.site-main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+.example-theme-quotes {
+    margin: 1rem 0;
+}
+
+.example-theme-quotes__item {
+    margin: 0 0 1rem;
+    padding: 0.5rem 1rem;
+    border-left: 3px solid #4a90d9;
+    background: #f7fafd;
+}
+
+.example-theme-quotes__item footer {
+    font-size: 0.9rem;
+    color: #666;
+}

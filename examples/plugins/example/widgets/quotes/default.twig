@@ -1,0 +1,36 @@
+{# Цитаты: блок цитат с авторами #}
+{#
+    Базовая верстка виджета.
+
+    Переменная widget - объект Example\Widgets\Quotes, настройки виджета читают через
+    widget.getParam('...'). Twig подключает файл из пространства @widget, каталоги которого
+    собирает Application::initPlugins(): тема, затем плагин, затем ядро. Поэтому пользователь
+    может скопировать этот файл в themes/<тема>/widgets/quotes/ и править только в теме.
+
+    Для вариантов верстки этот файл служит основой: compact.twig делает
+    {% extends default %} и переопределяет блок html. В базовом шаблоне extends нет.
+#}
+<div class="x-cetera-widget quotes">
+{% block html %}
+
+    {% set quotes = widget.getQuotes() %}
+
+    {% if quotes is not empty %}
+    <div class="{{ widget.getParam('css_class') }}">
+        {% if widget.widgetTitle %}
+        <h2>{{ widget.widgetTitle }}</h2>
+        {% endif %}
+
+        <dl>
+            {% for q in quotes %}
+            <dd>{{ q.quote }}</dd>
+            {% if q.author %}
+            <dt>&mdash; {{ q.author }}</dt>
+            {% endif %}
+            {% endfor %}
+        </dl>
+    </div>
+    {% endif %}
+
+{% endblock %}
+</div>

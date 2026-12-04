@@ -19,6 +19,9 @@ final class PhpSyntaxTest extends TestCase
         foreach (Cms::phpFiles('tests') as $file) {
             yield $file => [$file];
         }
+        foreach (Cms::phpFiles('examples') as $file) {
+            yield $file => [$file];
+        }
     }
 
     #[DataProvider('files')]

@@ -1,0 +1,16 @@
+{% extends 'layout.twig' %}
+
+{% block main %}
+
+  <h1>{{ _('Цитаты') }}</h1>
+
+  {#
+    template: compact.twig выбирает вариант верстки из каталога плагина. Ограничение
+    limit приходит из quotes.php. Переопределить compact.twig тема может в своей папке
+    widgets/quotes/ - как она сделала с default.twig.
+  #}
+  {% widget 'Quotes' with {template: 'compact.twig', limit: limit} %}
+
+  <p><a href="/">{{ _('На главную') }}</a></p>
+
+{% endblock %}

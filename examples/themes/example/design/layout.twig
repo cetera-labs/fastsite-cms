@@ -1,0 +1,31 @@
+{# Общий каркас страницы. Глобальную переменную layout задаёт getTwig(), но страница может
+   наследоваться и от другого файла, например от печатного каркаса. #}
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    {% block head %}
+        {{ application.showTitle() }}
+        {{ application.showMeta('description') }}
+        {{ application.showMeta('keywords') }}
+        {{ application.showCSS() }}
+        {{ application.showHeadStrings() }}
+    {% endblock %}
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="site-header__logo" href="/">{{ server.name }}</a>
+    </header>
+
+    <main class="site-main">
+      {% block main %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      {# showScripts() выводит скрипты, добавленные addScript(): и ядра, и темы #}
+      {{ application.showScripts() }}
+    </footer>
+  </body>
+</html>

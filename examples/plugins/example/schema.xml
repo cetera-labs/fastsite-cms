@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+    Схема БД примера плагина.
+
+    Файл читает Cetera\Schema: fixSchema('plugin_example') создаёт таблицы, которых нет,
+    и правит те, что разошлись с описанием. Вызывают её при установке плагина, а на боевом
+    сайте — кнопкой «Проверка и ремонт БД». Поэтому здесь описывают только таблицы плагина.
+
+    Имя таблицы принято начинать с имени плагина: в общей базе его легко отличить.
+-->
+<schema>
+
+<table name="example_quotes">
+    <field name="id" type="int(10) unsigned" null="0" auto_increment="1" />
+    <field name="quote" type="text" null="0" />
+    <field name="author" type="varchar(190)" null="1" />
+    <field name="active" type="tinyint(1)" null="0" default="1" />
+    <field name="tag" type="int(10)" null="0" default="0" />
+    <key name="PRIMARY" unique="1">
+        <column name="id" />
+    </key>
+    <key name="active" unique="0">
+        <column name="active" />
+    </key>
+</table>
+
+</schema>

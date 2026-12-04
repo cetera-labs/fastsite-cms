@@ -1,0 +1,16 @@
+{% extends 'layout.twig' %}
+
+{% block main %}
+
+  <h1>{{ example_greeting() }}</h1>
+
+  <p class="notice">{{ notice }}</p>
+
+  {#
+    Тег widget создаёт виджет и сразу его печатает: {{ }} не нужен. Что стоит после with,
+    уходит в параметры виджета - их читает getParam() в классе и в шаблонах.
+    Внешний вид задаёт шаблон виджета, и тема переопределила его в widgets/quotes/default.twig.
+  #}
+  {% widget 'Quotes' with {limit: 3, css_class: 'quotes--home'} %}
+
+{% endblock %}

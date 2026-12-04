@@ -1,7 +1,6 @@
 # Fastsite CMS: правила для ИИ-агентов
 
-Файл — индекс. Правила для конкретного каталога лежат в `AGENTS.md` рядом с кодом:
-агент читает тот, что ближе всего к редактируемому файлу, и идёт вверх по дереву, если своего нет.
+Файл — индекс: правила конкретного каталога лежат в `AGENTS.md` рядом с кодом, агент читает ближайший к файлу и идёт вверх по дереву, если своего нет.
 
 Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозиторий — composer-пакет
 `fastsite-labs/fastsite-cms` (на Packagist и в `vendor` сайта — под старым именем
@@ -19,6 +18,7 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 | `dev/` | Docker-окружение, команды сборки и релиза | [AGENTS.md](dev/AGENTS.md) |
 | `dev/site/` | шаблон сайта в окружении: `composer.json` и `AGENTS.md` для его корня | [AGENTS.md](dev/site/AGENTS.md) |
 | `tests/` | PHPUnit smoke | [AGENTS.md](tests/AGENTS.md) |
+| `examples/` | эталонные плагин и тема, их ставит smoke-тест | [AGENTS.md](examples/AGENTS.md) |
 | `e2e/` | Playwright | [AGENTS.md](e2e/AGENTS.md) |
 | `docs/` | руководство, публикуется GitHub Pages | [AGENTS.md](docs/AGENTS.md) |
 | `manifests/` | справочник по виджетам, событиям, настройкам и правам — только из генератора | `dev/gen-manifests.php` |
@@ -29,8 +29,7 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 
 - **Комposer-режим.** `cms/include/path_detect.php` ждёт CMS в `DOCROOT/../vendor/cetera-labs/cetera-cms`,
   `CMSROOT` указывает туда; legacy-режим с `DOCROOT/library` удалён (`COMPOSER_INSTALL` всегда `true`, константа осталась для совместимости).
-  Пути берутся из констант `cms/include/constants.php`
-  (`DOCROOT`, `WWWROOT`, `CMS_DIR`, `VENDOR_PATH`), не из строк в коде.
+  Пути берут из констант `cms/include/constants.php` (`DOCROOT`, `WWWROOT`, `CMS_DIR`, `VENDOR_PATH`), не из строк в коде.
 - **Точки входа.** `cms/fo.php` — фронт-офис: маршруты `/imagetransform/...`, `/api/entity/...`,
   `/api/...` (контроллеры `Cetera\Api\*`) и `/mcp` (`Cetera\Mcp\*` — MCP-сервер для ИИ-агентов),
   затем шаблоны активной темы. `cms/index.php` — админка. `cms/api.php` — старый JSON API по
@@ -76,7 +75,8 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 `vendor/cetera-labs/cetera-cms-plugins.php`, читает его `Cetera\Plugin::enum()`. Структура плагина:
 `info.json`, `config.php` (подключается в `Application::initPlugins()`, там регистрируются виджеты
 и модули BO), `install.php`, `schema.xml`, `classes/`, `ext/` (JS для старого UI), `widgets/`, `lang/`.
-Темы — `DOCROOT/themes/<name>` по той же схеме, плюс шаблоны в `<theme>/design/` и `widgets/`.
+Темы — `DOCROOT/themes/<name>` по той же схеме, плюс шаблоны в `<theme>/design/` и `widgets/`. Минимальные рабочие
+примеры темы и плагина лежат в `examples/`: их ставит на сайт `tests/Smoke/ExamplesTest.php`.
 
 ## Проверка изменений
 

@@ -12,7 +12,8 @@
 - `Support/Cms.php` — общие помощники: `Cms::app()` поднимает `Cetera\Application` как скрипты из
   `www/cms` и вызывает `restore_error_handler()` / `restore_exception_handler()`, чтобы ошибки
   ловил PHPUnit, а не обработчик CMS; `Cms::url()` — адрес сайта внутри docker-сети (`http://nginx`);
-  `Cms::phpFiles()` — список файлов репозитория для проверок по дереву.
+  `Cms::client()` и `Cms::adminSession()` — HTTP-запросы к сайту и сессия администратора для экранов
+  админки; `Cms::phpFiles()` — список файлов репозитория для проверок по дереву.
 - Классы в `Smoke/`, namespace `Cetera\Tests\Smoke`, имена `*Test.php`.
 
 ## Что ловит какой тест
@@ -25,6 +26,7 @@
 | `SchemaTest` | совпадение БД после установки с `cms/.dbschema/core.xml` — как панель «Repair» |
 | `EntityClassesTest` | сгенерированные классы объектов содержат свойство под каждое поле метаданных ORM — иначе Doctrine падает при чтении строк |
 | `HttpTest` | фронт-офис, вход в админку, `data_*.php` с параметрами интерфейса |
+| `ExamplesTest` | эталонные примеры из `examples/`: установку плагина, тему на фронт-офисе, модуль и скрипты админки, инструмент MCP; файлы и таблицы примера ставит и снимает `bin/install-example.php` в дочернем процессе |
 | `ManifestsTest` | совпадение `manifests/*.json` с кодом и содержательность данных |
 | `SiteSchemaTest` | схему контента `Cetera\SiteSchema`: отметки `writable`/`service`/`adminOnly` сверены с `types_fields`, дерево разделов без повторов, `/api/structure*` |
 | `ApiAuthTest` | ворота авторизации REST API: 401 без токена, 403 без полномочий, 429 по частоте, токен агента, закрытые хэши паролей, `api_legacy` для `cms/api.php` |

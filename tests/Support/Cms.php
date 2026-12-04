@@ -1,11 +1,17 @@
 <?php
 namespace Cetera\Tests\Support;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Cookie\CookieJar;
+
 /**
  * Доступ к CMS, установленной в Docker-окружении.
  */
 final class Cms
 {
+    /** Сессия администратора, заведённая dev/bin/install.sh */
+    private static ?CookieJar $admin = null;
+
     /** Поднимает Cetera\Application так же, как это делают скрипты из www/cms, и подключается к БД */
     public static function app(): \Cetera\Application
     {
@@ -31,6 +37,39 @@ final class Cms
     public static function url(): string
     {
         return rtrim(getenv('CMS_TEST_URL') ?: 'http://nginx', '/');
+    }
+
+    /** Клиент для запросов к работающему сайту: коды ошибок читает тест, а не Guzzle */
+    public static function client(): Client
+    {
+        return new Client(['base_uri' => self::url(), 'http_errors' => false, 'allow_redirects' => false, 'timeout' => 30]);
+    }
+
+    /**
+     * Сессия администратора для запросов к экранам админки. Вход делают один раз на процесс:
+     * повторный вход на каждый запрос только замедляет тесты.
+     */
+    public static function adminSession(): CookieJar
+    {
+        if (self::$admin) {
+            return self::$admin;
+        }
+
+        $jar = new CookieJar();
+        $response = self::client()->post('/cms/include/action_login.php', [
+            'cookies' => $jar,
+            'form_params' => [
+                'login'  => getenv('DEV_ADMIN_LOGIN') ?: 'admin',
+                'pass'   => getenv('DEV_ADMIN_PASSWORD') ?: 'admin',
+                'locale' => 'ru',
+            ],
+        ]);
+        $data = json_decode((string)$response->getBody(), true);
+        if (empty($data['success'])) {
+            throw new \RuntimeException('Не удалось войти в админку: ' . $response->getBody());
+        }
+
+        return self::$admin = $jar;
     }
 
     /**

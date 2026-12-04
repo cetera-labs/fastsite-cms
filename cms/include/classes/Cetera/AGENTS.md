@@ -52,7 +52,7 @@
   `Section::allowAccess()`; список правил — `manifests/rights.json`.
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`.
 - Изменил эндпоинт `Cetera\Api\*` — пересобрать `sh dev/dev.sh spec`; несогласованность ловит `ApiSpecTest`.
-- Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестра плагинов — правят `docs/docs/developer-guide/api/mcp.md`, проверяет её `tests/Smoke/McpServerTest.php`.
+- Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестра плагинов — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'`
   и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.

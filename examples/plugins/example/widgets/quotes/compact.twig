@@ -1,0 +1,22 @@
+{# Цитаты: одним списком в строку #}
+{#
+    Вариант верстки: одна строка на цитату.
+
+    extends default - переменная, которую подставляет Templateable::_getHtml(): путь базового
+    шаблона виджета в пространстве @widget. Название блока (html) берут из базового шаблона,
+    остальная разметка, включая обертку .x-cetera-widget, остается ее.
+
+    Пользователь выбирает этот файл в поле «Шаблон» панели виджета, он же появляется
+    в выпадающем списке благодаря Cetera.field.WidgetTemplate.
+#}
+{% extends default %}
+
+{% block html %}
+
+    <ul class="{{ widget.getParam('css_class') }} quotes--compact">
+        {% for q in widget.getQuotes() %}
+        <li>{{ q.quote }}{% if q.author %}, <b>{{ q.author }}</b>{% endif %}</li>
+        {% endfor %}
+    </ul>
+
+{% endblock %}
