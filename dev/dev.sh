@@ -10,6 +10,9 @@ DIR=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 
 dc() { docker compose -f "$DIR/docker-compose.yml" "$@"; }
 php_exec() { dc exec php "$@"; }
+# Тесты идут под www-data, как php-fpm. PHPUnit рендерит страницы и из CLI, и запросом к nginx,
+# а кэш Twig у них общий: под root CLI оставляет каталоги 0755, в которые fpm уже не пишет.
+php_exec_web() { dc exec --user www-data php "$@"; }
 
 usage() {
     cat <<'EOF'
@@ -55,7 +58,7 @@ case $cmd in
     reset)   dc down -v && "$0" up ;;
     build)   php_exec sh vendor/cetera-labs/cetera-cms/dev/bin/build.sh ;;
     install) php_exec sh vendor/cetera-labs/cetera-cms/dev/bin/install.sh ;;
-    test)    php_exec php vendor/bin/phpunit -c vendor/cetera-labs/cetera-cms/phpunit.xml.dist "$@" ;;
+    test)    php_exec_web php vendor/bin/phpunit -c vendor/cetera-labs/cetera-cms/phpunit.xml.dist "$@" ;;
     phpstan) php_exec php vendor/bin/phpstan analyse -c vendor/cetera-labs/cetera-cms/phpstan.neon.dist --memory-limit=1G "$@" ;;
     manifests) php_exec php vendor/cetera-labs/cetera-cms/dev/gen-manifests.php "$@" ;;
     spec)    php_exec php vendor/cetera-labs/cetera-cms/dev/gen-spec.php ;;
