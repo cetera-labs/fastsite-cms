@@ -359,7 +359,6 @@ class Schema {
 					
 		if ($fast) {
 			$sql_query = fread(fopen($sql_file, 'r'), filesize($sql_file));
-			if (get_magic_quotes_runtime() == 1) $sql_query = stripslashes($sql_query);
 			$sql_query    = trim($sql_query);
 			$this->dbConnection->executeQuery($sql_query);
 		}
