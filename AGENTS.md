@@ -55,7 +55,7 @@ Fastsite CMS (бывш. Cetera CMS) — PHP-CMS и eCommerce. Репозитор
 - **CI** — GitHub Actions: `tests.yml` гоняет PHPUnit, PHPStan и Playwright в том же Docker-окружении
   на каждый push и pull request, `version.yml` проверяет тег релиза, `packagist.yml` обновляет пакет.
 - **Релиз** — константа `VERSION` в `cms/include/common.php` и тег с тем же номером;
-  выпуск через `sh dev/release.sh X.Y.Z`, он же пишет раздел в `Changelog.txt`.
+  выпуск через `sh dev/release.sh X.Y.Z`: он же пересобирает `openapi.yaml` и пишет раздел в `Changelog.txt`.
 
 ## Сборка и деплой
 

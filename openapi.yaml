@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: Fastsite CMS 3 REST API
-  version: "3.81.3"
+  version: "3.82.0"
   description: |-
     Все адреса начинаются с /api. Запрос принимает токен пользователя back office
     в заголовке Authorization: Bearer <токен>; токен выдают POST /api/getToken.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Выпуск версии CMS: sh dev/release.sh 3.81.0 [--dry-run]
-# Меняет VERSION в cms/include/common.php, дописывает в начало Changelog.txt раздел версии
+# Меняет VERSION в cms/include/common.php, пересобирает openapi.yaml (в нём та же версия
+# в info.version), дописывает в начало Changelog.txt раздел версии
 # (заголовки коммитов с прошлого тега), коммитит, ставит тег с тем же номером
 # и пушит master вместе с тегом (Packagist подхватывает тег сам).
 # С --dry-run только показывает раздел Changelog.txt, ничего не меняя.
@@ -8,6 +9,7 @@ set -eu
 
 FILE=cms/include/common.php
 CHANGELOG=Changelog.txt
+SPEC=openapi.yaml
 
 die() { echo "$*" >&2; exit 1; }
 
@@ -24,7 +26,7 @@ echo "$NEW" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || die "Версия долж�
 cd "$(dirname "$0")/.."
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = master ] || die "Релиз выпускается из master"
-git diff --quiet HEAD -- "$FILE" "$CHANGELOG" || die "В $FILE или $CHANGELOG есть незакоммиченные изменения"
+git diff --quiet HEAD -- "$FILE" "$CHANGELOG" "$SPEC" || die "В $FILE, $CHANGELOG или $SPEC есть незакоммиченные изменения"
 
 git fetch -q --tags origin
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/master)" ] || die "master расходится с origin/master — сначала git pull --rebase / git push"
@@ -52,7 +54,17 @@ fi
 mv "$CHANGELOG.tmp" "$CHANGELOG"
 
 sed -i "s/^define('VERSION', '$CUR');/define('VERSION', '$NEW');/" "$FILE"
-git add "$FILE" "$CHANGELOG"
+
+# В openapi.yaml та же версия в info.version, а тест ApiSpecTest сверяет файл со свежей
+# генерацией - после смены VERSION спеку пересобирают. Генератор читает классы файлами
+# и не трогает сайт: php на хосте не обязателен, годится контейнер из dev/dev.sh.
+if command -v php >/dev/null 2>&1; then
+    php dev/gen-spec.php >/dev/null || die "Не пересобрал $SPEC: php dev/gen-spec.php"
+else
+    sh dev/dev.sh spec >/dev/null || die "Не пересобрал $SPEC: подними окружение (sh dev/dev.sh up) или запусти php dev/gen-spec.php"
+fi
+
+git add "$FILE" "$CHANGELOG" "$SPEC"
 git commit -q -m "Версия $NEW"
 git tag "$NEW"
 git push -q --atomic origin master "$NEW"

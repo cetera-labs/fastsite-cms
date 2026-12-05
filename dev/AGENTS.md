@@ -26,7 +26,7 @@ Docker-окружение, в котором CMS из репозитория с�
 - `gen-spec.php` — описание REST API: собирает `openapi.yaml` по docblock'ам контроллеров
   `Cetera\Api\*` и примерам из `spec-examples/`; вывод детерминирован.
 - `spec-examples/` — живые ответы, снятые `spec-capture.php`; их проверяет `tests/Smoke/ApiSpecTest.php`.
-- `release.sh` — выпуск версии: `VERSION`, раздел в `Changelog.txt`, тег, push.
+- `release.sh` — выпуск версии: `VERSION`, пересборка `openapi.yaml`, раздел в `Changelog.txt`, тег, push.
 - `site/composer.json` и `site/AGENTS.md` — что `bin/build.sh` кладёт в корень сайта; `mysql/`,
   `phpstan-stubs/`, `phpstan-bootstrap.php` — зависимости сайта и настройки анализатора.
 
