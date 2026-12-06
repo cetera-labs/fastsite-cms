@@ -18,6 +18,9 @@
   меню, список виджетов, типы полей, редакторы, `extLoaderPath` тем и плагинов).
 - `path_detect.php`, `field_editors.php`, `welcome_new.php`, `image.php`, `plugin_call.php`
   (отдаёт файлы плагинов и тем), `ck_file_browser.php` / `ck_file_uploader.php` (файлы для редактора).
+- `welcome_new.php` — вкладка «Добро пожаловать»: панель грузит её как HTML со `scripts: true`, поэтому
+  кнопки вкладка строит сама через `Ext.Button` и `Ext.Ajax`. На ней поле ввода ИИ-ассистента: логику
+  держит вход `action_ai.php`, вкладка только спрашивает его и выводит ответ, ссылки и кнопки подтверждения.
 
 ## data_* и action_*
 

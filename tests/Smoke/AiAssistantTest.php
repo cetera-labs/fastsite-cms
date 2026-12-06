@@ -34,6 +34,10 @@ use PHPUnit\Framework\TestCase;
  * разделы, типы материалов и сущности модулей, которые относятся к заданию, - модель получает их
  * вместе со списком команд и берёт отсюда настоящие id.
  *
+ * Со CCTM-1641 проверяют и вкладку «Добро пожаловать»: её HTML отдают тем же сеансом, а ответ
+ * команды несёт ссылку записи в админке. Настройку ai_assistant тест возвращает как нашёл -
+ * на dev-сайте её ставит dev/bin/api-user.php, и на этом же сайте поле вкладки смотрит e2e.
+ *
  * Тест заводит раздел, материал и учётку редактора, и убирает их за собой.
  */
 final class AiAssistantTest extends TestCase
@@ -75,10 +79,10 @@ final class AiAssistantTest extends TestCase
         ]);
     }
 
-    /** Включает ассистента на сайте настройкой .prefs */
+    /** Включает ассистента на сайте настройкой .prefs (её возвращает tearDown) */
     private function enableAssistant(bool $on = true): void
     {
-        Cms::app()->setVar('ai_assistant', $on ? 1 : null);
+        $this->pref('ai_assistant', $on ? 1 : null);
     }
 
     /**
@@ -341,6 +345,16 @@ final class AiAssistantTest extends TestCase
         return [$mat, $alias];
     }
 
+    /** Вкладку «Добро пожаловать» читают как её видит редактор: через nginx и со своим сеансом */
+    private function welcome(): string
+    {
+        $response = $this->client()->get('/cms/include/welcome_new.php', ['cookies' => $this->editorJar()]);
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+
+        return (string) $response->getBody();
+    }
+
     /** Публикует ли материал сейчас - читают строку таблицы, а не ответ */
     private function isPublished(int $id): bool
     {
@@ -367,8 +381,6 @@ final class AiAssistantTest extends TestCase
             }
             $this->createdUser = false;
         }
-
-        $this->enableAssistant(false);
 
         foreach ($this->prefs as $key => $value) {
             Cms::app()->setVar($key, $value === false ? null : $value);
@@ -590,6 +602,97 @@ final class AiAssistantTest extends TestCase
         $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждение не прошло');
         $this->assertFalse($this->isPublished($id), 'Подтверждение исполнило не отложенную команду');
         $this->assertTrue($this->isPublished($other), 'Подтверждение тронуло материал, которого не показывали');
+    }
+
+    // ------------------- ссылка в админке и вкладка (CCTM-1641)
+
+    /**
+     * Ответ команды даёт адрес найденной записи в админке - тот же токен, которым старый
+     * интерфейс открывает материал и раздел. Без него редактор получил бы номер вместо
+     * возможности посмотреть, куда именно ассистент собрался писать.
+     */
+    public function testAnswersLeadToTheAdmin(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $data = $this->command('get_material', ['id' => $id]);
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - команда не исполнилась');
+
+        $bo = (string) ($data['result']['material']['bo_url'] ?? '');
+        $this->assertMatchesRegularExpression('#^catalog:/root(/item-\d+-\d+)*\$material:' . $id . '$#', $bo,
+            'Материал ответа не получил адреса в админке');
+        $this->assertSame('material', $data['target']['kind'] ?? null, 'Ответ не назвал найденный объект');
+        $this->assertSame($bo, $data['target']['bo_url'] ?? null, 'Объект ответил ссылкой не туда');
+        $this->assertNotSame('', (string) ($data['target']['name'] ?? ''), 'Объект остался без названия');
+
+        $data = $this->command('list_sections', []);
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - список разделов не исполнился');
+        $this->assertNotEmpty($data['result']['sections'], 'Разделов не нашли');
+
+        foreach ((array) $data['result']['sections'] as $section) {
+            $this->assertMatchesRegularExpression('#^catalog:/root(/item-\d+-\d+)*$#', (string) ($section['bo_url'] ?? ''),
+                'Раздел получил адрес не про админку: ' . json_encode($section, JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    /**
+     * После перезагрузки вкладки редактор видит то же предложение: изменение и ссылку хранят
+     * в сеансе рядом с командой. Подтверждают то, что показали, а не собранное заново по имени.
+     */
+    public function testPendingKeepsTheProposal(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $data = $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertTrue($data['needs_confirm'], 'Команда не осталась ждать подтверждения');
+        $this->assertArrayHasKey('target', $data, 'Предложение осталось без найденной записи');
+
+        $shown = (array) ($this->bo(['action' => 'pending'])['pending']['shown'] ?? []);
+
+        $this->assertSame($data['message'], $shown['message'] ?? null, 'После перезагрузки вкладки сообщение потерялось');
+        $this->assertSame($data['target']['bo_url'], $shown['target']['bo_url'] ?? null,
+            'Ссылка на запись после перезагрузки не та');
+        $this->assertNotEmpty($shown['changes'], 'Списка изменений после перезагрузки нет');
+
+        $this->bo(['action' => 'cancel']);
+    }
+
+    /**
+     * Поле ввода, кнопка и область результата живут на вкладке «Добро пожаловать», а логика
+     * остаётся на сервере: вкладка обращается ко входу action_ai.php теми же действиями, что
+     * исполняют эти тесты, и показывает ответ. При выключенном ассистенте поля нет.
+     */
+    public function testWelcomeTabAsksTheEntry(): void
+    {
+        $this->enableAssistant(false);
+
+        $page = $this->welcome();
+
+        $this->assertStringNotContainsString('ai-phrase', $page, 'Вкладка просит задание выключенного ассистента');
+        $this->assertStringNotContainsString('action_ai.php', $page);
+
+        $this->enableAssistant();
+
+        $page = $this->welcome();
+
+        $this->assertDoesNotMatchRegularExpression('/(Fatal error|Warning|Notice|Deprecated):/i', $page,
+            'Вкладка ассистента сломала страницу приветствия');
+        $this->assertStringContainsString('id="ai-phrase"', $page, 'Поля ввода на вкладке нет');
+        $this->assertStringContainsString('id="ai-answer"', $page, 'Области результата на вкладке нет');
+        $this->assertStringContainsString('/cms/include/action_ai.php', $page, 'Вкладка не обращается ко входу ассистента');
+
+        foreach (['ask', 'confirm', 'cancel', 'pending', 'tools'] as $action) {
+            $this->assertStringContainsString("action: '" . $action . "'", $page,
+                'Вкладка не использует действие ' . $action);
+        }
+
+        $this->assertStringContainsString('openBoLink', $page, 'Найденную запись вкладка не предлагает открыть');
+        $this->assertStringContainsString('res.needs_confirm', $page, 'Вкладка не ждёт ответа на предложение записать');
     }
 
     // ------------------------------------------------- разговор с моделью (CCTM-1638)
@@ -836,6 +939,8 @@ final class AiAssistantTest extends TestCase
             $this->assertSame('8 999 123-45-67', $data['result']['items'][0]['query'] ?? null, 'Поиск не дошёл до модуля');
             $this->assertSame('/admin/?page=test.orders&id=412', $data['result']['items'][0]['link'] ?? null,
                 'Ссылки на карточку в ответе нет');
+            $this->assertSame('/admin/?page=test.orders&id=412', $data['target']['href'] ?? null,
+                'Найденную запись модуля вкладка не показывает со ссылкой');
         } finally {
             Tools::unregisterEntity('test_order');
         }

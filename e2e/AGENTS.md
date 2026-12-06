@@ -15,6 +15,10 @@ Playwright 1.58 в контейнере `e2e` (образ `mcr.microsoft.com/pla
   построения интерфейса.
 - `tests/backoffice-login.spec.ts` — вход, выход, неверный пароль.
 - `tests/backoffice-sections.spec.ts` — открытие каждого пункта навигации админки.
+- `tests/backoffice-ai.spec.ts` — вкладка «Добро пожаловать» с полем ИИ-ассистента: loader панели со
+  `scripts: true` исполняет встроенный скрипт, поэтому сценарий смотрит ответ вкладки, а не её HTML.
+  Список команд (`action=tools`) вход отвечает и без модели; фразу проверяют лишь бы вкладка
+  показала ответ сервера, а не зависла. На dev-сайте `ai_assistant=1` ставит `dev/bin/api-user.php`.
 - `tests/frontoffice.spec.ts` — главная страница сайта.
 - `shot-server.mjs` — служба снимков для MCP-инструмента `screenshot` (`sh dev/dev.sh shots`): принимает
   `GET /?url=&width=&height=&full=` и отдаёт PNG, `GET /health` — `ok`. Браузер держит между запросами,

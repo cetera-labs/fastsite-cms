@@ -15,8 +15,7 @@
   типами материалов (`ObjectDefinition.php`, `ObjectField.php`).
 - Выборки: `Iterator/` — `Base`, `DbObject`, `Material`, `User`, `Chain`, `Linkset*`, `DynamicObject*`;
   каталоги — в `Iterator/Catalog/` (`Catalog`, `Children`, `Path`). Списки читают так: `$catalog->getMaterials(...)`, `User::find()`.
-- Виджеты: `Widget/` — по каталогу на виджет, база `Widget/Widget.php`, шаблоны — `Widget/Templateable.php`.
-  Реестр ядра — `Application::initWidgets()`, плагина — `registerWidget()`, получение — `getWidget($name, $params)`.
+- Виджеты: `Widget/` — по каталогу на виджет, база `Widget/Widget.php`, шаблоны — `Widget/Templateable.php`; реестр ядра — `Application::initWidgets()`, плагина — `registerWidget()`, получение — `getWidget($name, $params)`.
 - События: `Event.php` (дубли констант `EVENT_*` из `../../constants.php`), `attach()` / `trigger()`.
 - Пользователи: `User.php` и `User/` (внешние типы и адаптеры `UserAuthAdapter`, `ExternalUserAuthAdapter`).
 - REST API: `Api/AbstractController.php` (JWT по `api_jwt_key`) и контроллеры `Entity`, `Index`,
@@ -42,9 +41,10 @@
 - ИИ-ассистент админки: `Ai/Provider.php` переводит фразу редактора в команду `{"tool":..., "args":...}` через `chat/completions`
   (настройки `ai_*` в `FAQ.txt`), `Ai/Context.php` подбирает к фразе разделы, типы материалов и сущности модулей из `SiteSchema.php`
   и реестра `Mcp/Tools.php` (кеш `Cache/Slot/Cms`), `Ai/Assistant.php` сверяет команду с реестром и исполняет от имени вошедшего:
-  читающую — сразу, записывающую — через `dry_run` с подтверждением из сеанса (`ai_pending`). Вход `action_ai.php`; в журнале `[AI ...]` и события `CORE_AI_*`.
-- прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
-  `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
+  читающую — сразу, записывающую — через `dry_run` с подтверждением из сеанса (`ai_pending`). Вход `action_ai.php`,
+  поле ввода — вкладка `welcome_new.php`; ответы команд несут `bo_url` (`Mcp/Tools::boUrl()`) — ссылку раздела и
+  материала в админке. В журнале `[AI ...]`, события `CORE_AI_*`.
+- прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`, `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`.
 
 ## Правила
@@ -54,7 +54,7 @@
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`; изменил эндпоинт `Cetera\Api\*` — `sh dev/dev.sh spec`; расхождения ловят `ManifestsTest` и `ApiSpecTest`.
 - Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестров плагинов (инструменты и сущности) — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
 - Правка `Llms/Generator.php` или `Llms/Markdown.php` — правят `docs/docs/developer-guide/api/llms-txt.md` и `FAQ.txt`; проверяет `tests/Smoke/LlmsTest.php`.
-- Правка `Ai/Assistant.php`, `Ai/Provider.php`, `Ai/Context.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом).
+- Правка `Ai/Assistant.php`, `Ai/Provider.php`, `Ai/Context.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом) и `e2e/tests/backoffice-ai.spec.ts` (вкладка).
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'` и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.
 - Строки интерфейса — на русском через `$translator->_('...')`, комментарии тоже.

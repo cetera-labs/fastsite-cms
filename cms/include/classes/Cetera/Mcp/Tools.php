@@ -924,6 +924,27 @@ class Tools
     }
 
     /**
+     * Адрес раздела или материала в админке.
+     *
+     * Тот же токен, что подставляют Section::getBoUrl() и Material::getBoUrl() в журнал
+     * аудита: его раскрывает openBoLink() админки, превращая в переход к узлу дерева и
+     * открытую форму записи. Ссылку дают и раздел, и материал - редактору мало номера,
+     * ему надо показать запись. Вне дерева разделов адреса нет.
+     *
+     * @param string $treePath путь узла дерева из ответа Content::catalog()
+     * @param int|null $materialId материал, если ссылку дают на него
+     * @return string|null
+     */
+    public static function boUrl(string $treePath, ?int $materialId = null): ?string
+    {
+        if ($treePath === '') {
+            return null;
+        }
+
+        return $materialId ? 'catalog:' . $treePath . '$material:' . $materialId : 'catalog:' . $treePath;
+    }
+
+    /**
      * Раздел в ответе: место, адрес и сколько в нём записей.
      *
      * @param array $section
@@ -931,12 +952,15 @@ class Tools
      */
     public static function section(array $section): array
     {
+        $id = (int)($section['id'] ?? 0);
+
         return array_filter([
-            'id'            => (int)($section['id'] ?? 0),
+            'id'            => $id,
             'alias'         => (string)($section['alias'] ?? ''),
             'name'          => (string)($section['name'] ?? ''),
             'url'           => $section['url'] ?? null,
             'full_url'      => $section['full_url'] ?? null,
+            'bo_url'        => self::boUrl((string)($section['tree_path'] ?? '')),
             'material_type' => $section['material_type'] ?? null,
             'materials'     => $section['materials'] ?? null,
             'drafts'        => $section['drafts'] ?? null,
@@ -1056,14 +1080,18 @@ class Tools
      */
     public static function material(array $m): array
     {
+        $id = (int)($m['id'] ?? 0);
+
         return array_filter([
-            'id'          => (int)($m['id'] ?? 0),
+            'id'          => $id,
             'alias'       => (string)($m['alias'] ?? ''),
             'name'        => (string)($m['name'] ?? ''),
             'type'        => $m['type'] ?? null,
             'published'   => $m['published'] ?? null,
             'url'         => $m['url'] ?? null,
             'preview_url' => $m['preview_url'] ?? null,
+            // ссылка в админке ведётся от раздела, в котором материал лежит сейчас
+            'bo_url'      => self::boUrl((string)($m['catalog']['tree_path'] ?? ''), $id ?: null),
             'dat'         => $m['dat'] ?? null,
             'catalog'     => isset($m['catalog'])
                 ? array_filter([

@@ -275,7 +275,7 @@ class Assistant
             return $answer;
         }
 
-        if (!$this->store($name, $args)) {
+        if (!$this->store($name, $args, $answer)) {
             $answer['success'] = false;
             $answer['message'] = 'Команда не записана: нет сеанса админки, в котором держат ожидание';
 
@@ -340,7 +340,7 @@ class Assistant
     }
 
     /**
-     * Команда, которая ждёт подтверждения: имя, аргументы и сколько времени осталось.
+     * Команда, которая ждёт подтверждения: имя, аргументы и что показывали редактору.
      *
      * @return array<string,mixed>|null null — ничего не отложено
      * @api
@@ -386,6 +386,11 @@ class Assistant
 
         if ($ok) {
             $out['result'] = $body;
+            $target = self::target($body);
+
+            if ($target !== null) {
+                $out['target'] = $target;
+            }
         }
         else {
             $out['message'] = (string) ($body['error'] ?? $out['message'] ?? 'Команда не прошла');
@@ -396,6 +401,46 @@ class Assistant
         }
 
         return $out;
+    }
+
+    /**
+     * Найденный командой объект: чем его назвать и где открыть в админке.
+     *
+     * Команды отдают материал, раздел и строку поиска модуля по-разному, а вкладка должна
+     * показывать запись одним способом: по ней редактор проверяет, туда ли он смотрит.
+     * Списки материалов и разделов одним объектом не сводятся — их выводит результат команды.
+     *
+     * @param array $body результат команды
+     * @return array<string,mixed>|null null — объект не назван
+     */
+    private static function target(array $body): ?array
+    {
+        foreach (['material', 'section'] as $key) {
+            $row = (array) ($body[$key] ?? []);
+
+            if (!empty($row['bo_url'])) {
+                return [
+                    'kind'   => $key,
+                    'name'   => (string) ($row['name'] ?? $row['alias'] ?? ''),
+                    'bo_url' => (string) $row['bo_url'],
+                ];
+            }
+        }
+
+        // запись модуля: адрес карточки даёт реестр сущностей, он настоящий, а не токен админки
+        $items = array_values((array) ($body['items'] ?? []));
+
+        if (count($items) === 1 && !empty($items[0]['link'])) {
+            $row = (array) $items[0];
+
+            return [
+                'kind' => (string) ($body['entity'] ?? ''),
+                'name' => (string) ($row['title'] ?? $row['name'] ?? $row['id'] ?? ''),
+                'href' => (string) $row['link'],
+            ];
+        }
+
+        return null;
     }
 
     /**
@@ -430,11 +475,16 @@ class Assistant
     /**
      * Кладёт команду в сеанс пользователя до подтверждения.
      *
+     * Вместе с командой хранят и то, что редактор увидел: список изменений и найденный
+     * объект. Подтверждение приходит из сеанса, и после перезагрузки вкладки показывать
+     * надо ровно ту же правку, а не собранную заново по имени команды.
+     *
      * @param string $name
      * @param array $args
+     * @param array $answer ответ dry_run, который показали
      * @return bool удалось ли сохранить
      */
-    private function store(string $name, array $args): bool
+    private function store(string $name, array $args, array $answer): bool
     {
         $session = Application::getInstance()->getSession();
 
@@ -448,6 +498,11 @@ class Assistant
             'at'    => time(),
             'user'  => (int) $this->user->id,
             'trace' => substr(self::fingerprint($name, $args), 0, 8),
+            'shown' => array_filter([
+                'message' => (string) ($answer['message'] ?? ''),
+                'changes' => (array) ($answer['changes'] ?? []),
+                'target'  => (array) ($answer['target'] ?? []),
+            ], static fn($v) => $v !== '' && $v !== []),
         ];
 
         return true;

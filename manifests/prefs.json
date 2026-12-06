@@ -15,7 +15,7 @@
         {
             "key": "ai_assistant",
             "documented": true,
-            "description": "Ассистента включают на сайтах, где ему доверяют. Без настройки вход ничего не исполняет",
+            "description": "Ассистента включают на сайтах, где ему доверяют. Без настройки вход ничего не исполняет, и поле ввода задания на вкладке «Добро пожаловать» не появляется",
             "example": "1",
             "disabledInFaq": true,
             "type": "bool"
@@ -540,7 +540,7 @@
             "key": "setup_theme",
             "documented": false,
             "readIn": [
-                "cms/include/welcome_new.php:24"
+                "cms/include/welcome_new.php:50"
             ],
             "readCount": 1
         },
