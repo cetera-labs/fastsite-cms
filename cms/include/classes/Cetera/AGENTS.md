@@ -25,7 +25,7 @@
   только из `$publicActions`, токен выдают пользователю BO из группы `GROUP_API`. Внутренний вызов называет
   пользователя сам — `setInternalUser()`: без `GROUP_API` и `api_rate_limit`, права на разделы те же.
 - Запись контента: `Api/CatalogController.php` и `Api/MaterialController.php` пишут разделы и материалы
-  штатными классами (`Section::createChild()/move()/shift()`, `Material::save()`), не запросами в БД; значения сверяет
+  штатными классами (`Section::createChild()/move()/shift()`, `Material::save()/copyAlias()`), не запросами в БД; значения сверяет
   `Api/Content.php` по схеме `SiteSchema`, `dry_run=1` отвечает без записи, права — `User::allowCat()`.
 - Схема контента сайта: `SiteSchema.php` собирает типы материалов, их поля и дерево разделов — это
   `GET /api/structure` (`/types`, `/catalogs`, `/download`); поля `service` / `adminOnly` писать нельзя.

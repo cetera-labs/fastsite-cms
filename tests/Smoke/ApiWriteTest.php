@@ -646,6 +646,28 @@ final class ApiWriteTest extends TestCase
     {
         $section = $this->newSection();
         $material = $this->newMaterial((int)$section['id'], ['text' => 'Текст для копии']);
+        $before = $this->countRows('materials');
+
+        [$code, $data, $text] = $this->post('/api/material/copy', [
+            'id' => $material['id'], 'catalog' => $section['id'], 'dry_run' => 1,
+        ]);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertTrue($data['dry_run'], $text);
+        $this->assertSame($before, $this->countRows('materials'), 'dry_run копирования добавил строку');
+
+        $changes = array_column((array)($data['changes'] ?? []), null, 'field');
+
+        $this->assertSame(
+            ['catalog_id', 'alias', 'publish'],
+            array_keys($changes),
+            'Копирование ответило без пары «было -> станет»: ' . $text
+        );
+        $this->assertStringContainsString($section['alias'], (string)($changes['catalog_id']['to'] ?? ''), 'Раздел копии не назван: ' . $text);
+        $this->assertSame($material['alias'], $changes['alias']['from'] ?? null, 'Адрес оригинала описали неверно: ' . $text);
+        $predicted = (string)($changes['alias']['to'] ?? '');
+        $this->assertSame($material['alias'] . '_copy', $predicted, 'Занятый адрес копии не дополнили «_copy»: ' . $text);
+        $this->assertSame('опубликован', $changes['publish']['from'] ?? null, 'Публикацию оригинала описали неверно: ' . $text);
 
         [$code, $data, $text] = $this->post('/api/material/copy', ['id' => $material['id'], 'catalog' => $section['id']]);
 
@@ -653,8 +675,19 @@ final class ApiWriteTest extends TestCase
         $this->assertSame('Копия материала создана', $data['message'], $text);
         $this->assertNotSame((int)$material['id'], (int)$data['data']['id'], 'Копия вернула тот же номер');
         $this->assertSame('Текст для копии', $data['data']['fields']['text'], 'Копия не взяла текст оригинала');
+        $this->assertSame($predicted, $data['data']['alias'], 'Запись дала не тот адрес, который обещал dry_run');
+        $this->assertTrue((bool)$data['data']['published'], 'Копия опубликованного материала стала черновиком');
+        $this->assertSame($before + 1, $this->countRows('materials'), 'Копия не записана');
 
-        [$code, $data, $text] = $this->post('/api/material/delete', ['id' => $data['data']['id']]);
+        $copyId = (int)$data['data']['id'];
+
+        [$code, $data, $text] = $this->post('/api/material/copy', ['id' => $material['id']]);
+
+        $this->assertSame(422, $code, 'Копию без раздела создали: ' . $text);
+        $this->assertMatchesRegularExpression('/[а-яё]/iu', (string)($data['errors']['catalog'] ?? ''), $text);
+        $this->assertSame($before + 1, $this->countRows('materials'), 'Отказавший запрос записал копию');
+
+        [$code, $data, $text] = $this->post('/api/material/delete', ['id' => $copyId]);
         $this->assertSame(200, $code, $text);
         $this->assertSame('Материал удалён', $data['message'], $text);
 

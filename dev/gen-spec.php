@@ -1434,8 +1434,9 @@ class Spec
                 'dry_run' => self::bool('Всегда true: изменения только описаны.'),
                 'data' => self::ref('Material', 'Материал, который копируют.'),
                 'catalog' => self::ref('Catalog', 'Раздел, где появилась бы копия.'),
+                'changes' => self::listOf('Change', 'Где окажется копия, под каким адресом и выйдет ли она на сайт.'),
                 'message' => self::str('Почему ничего не записано.'),
-            ], ['success', 'dry_run', 'data', 'catalog', 'message']),
+            ], ['success', 'dry_run', 'data', 'catalog', 'changes', 'message']),
 
             'MaterialDeleteDryRun' => self::obj([
                 'success' => self::bool('Запрос выполнен, но ничего не записано.'),

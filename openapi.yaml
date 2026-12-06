@@ -985,7 +985,8 @@ paths:
       x-action: Material::copyAction
       description: |-
         Копию делает Material::copy(): она сохраняет значения полей и связи, а alias
-        получает свободное имя, если совпал с существующим.
+        получает свободное имя, если совпал с существующим. С dry_run=1 отвечаю парой
+        «было -> станет»: раздел, адрес копии и её публикация.
       security:
         - bearerAuth: {}
       requestBody:
@@ -3388,6 +3389,11 @@ components:
         catalog:
           $ref: "#/components/schemas/Catalog"
           description: Раздел, где появилась бы копия.
+        changes:
+          type: array
+          description: Где окажется копия, под каким адресом и выйдет ли она на сайт.
+          items:
+            $ref: "#/components/schemas/Change"
         message:
           type: string
           description: Почему ничего не записано.
@@ -3396,6 +3402,7 @@ components:
         - dry_run
         - data
         - catalog
+        - changes
         - message
       additionalProperties: false
     MaterialDeleteDryRun:

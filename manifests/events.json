@@ -141,7 +141,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_AFTER_SAVE",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:445"
+                "cms/include/classes/Cetera/Material.php:468"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -155,7 +155,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_BEFORE_SAVE",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:332"
+                "cms/include/classes/Cetera/Material.php:355"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -169,7 +169,7 @@
             "classConst": "Cetera\\Event::EVENT_CORE_MATERIAL_COPY",
             "inJournal": false,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:307"
+                "cms/include/classes/Cetera/Material.php:293"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -186,8 +186,8 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_materials.php:164",
-                "cms/include/classes/Cetera/Api/MaterialController.php:335",
-                "cms/include/classes/Cetera/Material.php:426"
+                "cms/include/classes/Cetera/Api/MaterialController.php:338",
+                "cms/include/classes/Cetera/Material.php:449"
             ],
             "triggeredCount": 3,
             "triggerKeys": [
@@ -219,7 +219,7 @@
             "title": "Изменен материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:431"
+                "cms/include/classes/Cetera/Material.php:454"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -235,7 +235,7 @@
             "title": "Опубликован материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Material.php:436"
+                "cms/include/classes/Cetera/Material.php:459"
             ],
             "triggeredCount": 1,
             "triggerKeys": [
@@ -251,7 +251,7 @@
             "title": "Раcпубликован материал",
             "inJournal": true,
             "triggeredAt": [
-                "cms/include/classes/Cetera/Api/MaterialController.php:874"
+                "cms/include/classes/Cetera/Api/MaterialController.php:877"
             ],
             "triggeredCount": 1,
             "triggerKeys": [

@@ -26,7 +26,8 @@ final class McpServerTest extends TestCase
     /** Инструменты, которые сервер показывает всегда */
     private const CORE_TOOLS = [
         'get_site_schema', 'list_sections', 'find_materials', 'get_material',
-        'create_material', 'update_material', 'move_section', 'get_widget_docs', 'render_widget',
+        'create_material', 'update_material', 'copy_material', 'move_section',
+        'get_widget_docs', 'render_widget',
     ];
 
     /** Инструменты разработки: их видно только при включённой настройке mcp_dev_tools */
@@ -249,8 +250,10 @@ final class McpServerTest extends TestCase
         // обязательные аргументы и q для поиска - то, на чём держится вызов агента
         $this->assertSame(['catalog', 'fields'], $byName['create_material']['inputSchema']['required'] ?? []);
         $this->assertSame(['id'], $byName['update_material']['inputSchema']['required'] ?? []);
+        $this->assertSame(['id', 'catalog'], $byName['copy_material']['inputSchema']['required'] ?? []);
         $this->assertArrayHasKey('q', $byName['find_materials']['inputSchema']['properties'] ?? []);
         $this->assertArrayHasKey('dry_run', $byName['create_material']['inputSchema']['properties'] ?? []);
+        $this->assertArrayHasKey('dry_run', $byName['copy_material']['inputSchema']['properties'] ?? []);
     }
 
     /**
@@ -407,6 +410,89 @@ final class McpServerTest extends TestCase
         $this->assertArrayHasKey('alias', $result['structuredContent']['errors'] ?? [], $text);
         $this->assertMatchesRegularExpression('/[а-яё]/iu', (string)$result['structuredContent']['errors']['alias']);
         $this->assertSame($before + 1, $this->countRows('materials'), 'Ответ с ошибкой записал материал');
+    }
+
+    /**
+     * Копия материала: сухой прогон называет раздел, адрес и публикацию, запись повторяет
+     * поля оригинала, а занятый адрес копии дополняется «_copy».
+     */
+    public function testCopyMaterial(): void
+    {
+        $from   = $this->newSection('Откуда копируем');
+        $to     = $this->newSection('Куда копируем');
+        $alias  = 'material-' . substr(md5(uniqid('', true)), 0, 8);
+        $before = $this->countRows('materials');
+
+        [$result, $text] = $this->tool('create_material', [
+            'catalog' => $from['id'],
+            'fields'  => ['name' => 'Оригинал', 'alias' => $alias, 'text' => 'Текст оригинала'],
+        ]);
+
+        $this->assertFalse($result['isError'], $text);
+        $id = (int)($result['structuredContent']['material']['id'] ?? 0);
+        $this->assertGreaterThan(0, $id, 'Материал для копирования не создан: ' . $text);
+
+        [$result, $text] = $this->tool('copy_material', ['id' => $id, 'catalog' => $to['id'], 'dry_run' => 1]);
+
+        $this->assertFalse($result['isError'], $text);
+        $answer  = (array)$result['structuredContent'];
+        $changes = array_column((array)($answer['changes'] ?? []), null, 'field');
+
+        $this->assertTrue($answer['dry_run'] ?? null, 'dry_run не отмечен: ' . $text);
+        $this->assertSame(['catalog_id', 'alias', 'publish'], array_keys($changes), 'Пара «было -> станет» неполная: ' . $text);
+        $this->assertStringContainsString($to['alias'], (string)($changes['catalog_id']['to'] ?? ''), 'Раздел копии не назван: ' . $text);
+        $this->assertSame($alias, $changes['alias']['from'] ?? null, $text);
+        $this->assertSame($alias, $changes['alias']['to'] ?? null, 'В свободный раздел копия идёт не со своим адресом: ' . $text);
+        $this->assertSame('опубликован', $changes['publish']['from'] ?? null, 'Оригинал создали не опубликованным: ' . $text);
+        $this->assertStringContainsString('сайт', (string)($changes['publish']['to'] ?? ''), 'Публикацию копии не описали: ' . $text);
+        $this->assertSame($before + 1, $this->countRows('materials'), 'dry_run создал копию');
+
+        [$result, $text] = $this->tool('copy_material', ['id' => $id, 'catalog' => $to['id']]);
+
+        $this->assertFalse($result['isError'], $text);
+        $copy   = (array)($result['structuredContent']['material'] ?? []);
+        $copyId = (int)($copy['id'] ?? 0);
+
+        $this->assertGreaterThan(0, $copyId, 'Копия вернулась без id: ' . $text);
+        $this->assertSame($alias, $copy['alias'] ?? null, 'В свободном разделе копию переименовали: ' . $text);
+        $this->assertTrue($copy['published'] ?? null, 'Копия опубликованного материала стала черновиком: ' . $text);
+        $this->assertStringContainsString($to['alias'] . '/' . $alias, (string)($copy['url'] ?? ''), 'У копии чужой адрес: ' . $text);
+        $this->assertSame($before + 2, $this->countRows('materials'), 'Копия не записана: ' . $text);
+
+        [$result, $text] = $this->tool('get_material', ['id' => $copyId]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertSame('Оригинал', $result['structuredContent']['fields']['name'] ?? null, 'Копия не принесла название: ' . $text);
+        $this->assertSame('Текст оригинала', $result['structuredContent']['fields']['text'] ?? null, 'Копия не принесла текст: ' . $text);
+
+        // вторая копия встаёт рядом с первой: занятый адрес получает «_copy»
+        [$result, $text] = $this->tool('copy_material', ['id' => $id, 'catalog' => $to['id']]);
+
+        $this->assertFalse($result['isError'], $text);
+        $this->assertSame($alias . '_copy', $result['structuredContent']['material']['alias'] ?? null, 'Вторая копия не переименована: ' . $text);
+
+        [$result, $text] = $this->tool('copy_material', ['id' => $id, 'catalog' => $from['id'], 'dry_run' => 1]);
+
+        $this->assertFalse($result['isError'], $text);
+        $changes = array_column((array)$result['structuredContent']['changes'] ?? [], null, 'field');
+        $this->assertSame($alias . '_copy', $changes['alias']['to'] ?? null, 'Копию в свой раздел не переименовали: ' . $text);
+
+        // оригинал копия не трогает
+        [$result, $text] = $this->tool('get_material', ['id' => $id]);
+
+        $this->assertSame($alias, $result['structuredContent']['material']['alias'] ?? null, 'Копирование тронуло оригинал: ' . $text);
+        $this->assertSame($before + 3, $this->countRows('materials'), $text);
+
+        // раздел обязателен: без него копии негде встать
+        [$result, $text] = $this->tool('copy_material', ['id' => $id]);
+
+        $this->assertTrue($result['isError'], 'Копирование без catalog прошло: ' . $text);
+        $this->assertStringContainsString('catalog', (string)($result['structuredContent']['error'] ?? ''), $text);
+
+        [$result, $text] = $this->tool('copy_material', ['catalog' => $to['id']]);
+
+        $this->assertTrue($result['isError'], 'Копирование без id прошло: ' . $text);
+        $this->assertSame($before + 3, $this->countRows('materials'), 'Неисполнившаяся команда записала копию');
     }
 
     public function testMoveSectionChangesAddress(): void

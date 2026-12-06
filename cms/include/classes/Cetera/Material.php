@@ -224,21 +224,7 @@ class Material extends DynamicFieldsObject implements SiteItem {
     	
     	$values['idcat'] = $dst;
     	$values['tag'] = $this->getDbConnection()->fetchColumn("SELECT MAX(tag) FROM $table WHERE idcat=".$dst) + 1;
-    	
-    	if ($dst >= 0) {
-            $r = $this->getDbConnection()->fetchColumn('SELECT COUNT(*) FROM '.$table.' WHERE idcat=? and alias=?', array($dst, $values['alias']));
-            if ($r) {
-                $values['alias'] .= '_copy';
-                $alias = $values['alias'];
-                $alias_exists = 1;
-                $i = 1;
-                while($alias_exists) {
-                    if ($i > 1) $values['alias'] = $alias.'_'.$i;
-                    $alias_exists = $this->getDbConnection()->fetchColumn('SELECT COUNT(*) FROM '.$table.' WHERE idcat=? and alias=?', array($dst, $values['alias']));
-                    $i++;
-                }
-            }
-        }
+    	$values['alias'] = $this->copyAlias($dst, (string)$values['alias']);
     	
     	foreach ($hlinks as $hlink) {
     		$f = $this->getDbConnection()->fetchAssoc('SELECT * FROM field_link WHERE link_id='.(int)$values[$hlink]);
@@ -308,6 +294,43 @@ class Material extends DynamicFieldsObject implements SiteItem {
     				
     	return $newid;
 
+    }
+
+    /**
+     * Возвращает alias, который получит копия материала в разделе
+     *
+     * Алиас оригинала в разделе уже занят, поэтому копия берёт первое свободное имя:
+     * сначала "_copy", затем "_copy_2", "_copy_3" и так далее. Правило живёт здесь, чтобы
+     * dry_run копирования называл тот же адрес, что потом запишет copy().
+     *
+     * @param int $dst раздел, куда пойдёт копия; -1 значит копия вне дерева разделов
+     * @param string|null $alias базовый alias, по умолчанию - alias оригинала
+     * @return string
+     */
+    public function copyAlias($dst, ?string $alias = null): string
+    {
+        $alias ??= (string)$this->alias;
+
+        if ((int)$dst < 0 || !$this->aliasTaken((int)$dst, $alias)) {
+            return $alias;
+        }
+
+        $candidate = $alias.'_copy';
+
+        for ($i = 2; $this->aliasTaken((int)$dst, $candidate); $i++) {
+            $candidate = $alias.'_copy_'.$i;
+        }
+
+        return $candidate;
+    }
+
+    /** Занят ли такой alias материалом того же типа в разделе */
+    private function aliasTaken(int $dst, string $alias): bool
+    {
+        return (bool)$this->getDbConnection()->fetchColumn(
+            'SELECT COUNT(*) FROM '.$this->getTable().' WHERE idcat=? and alias=?',
+            array($dst, $alias)
+        );
     }
     
     /**

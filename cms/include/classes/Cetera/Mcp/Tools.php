@@ -16,7 +16,7 @@ use Cetera\Application;
 use Cetera\User;
 
 /**
- * Девять инструментов для работы с контентом сайта.
+ * Десять инструментов для работы с контентом сайта.
  *
  * Каждый вызывает то же действие REST API, что открыто по адресу /api: проверку значений
  * по схеме типа, полномочия на раздел, dry_run и запись в журнал аудита делает
@@ -43,8 +43,8 @@ class Tools
     /** Инструменты ядра: их имена заняты и не достанутся плагину */
     private const CORE_NAMES = [
         'get_site_schema', 'list_sections', 'find_materials', 'get_material',
-        'create_material', 'update_material', 'move_section', 'get_widget_docs',
-        'render_widget',
+        'create_material', 'update_material', 'copy_material', 'move_section',
+        'get_widget_docs', 'render_widget',
     ];
 
     /** Имя инструмента: строчные буквы, цифры и подчёркивание - как в инструментах ядра */
@@ -89,6 +89,7 @@ class Tools
             $this->materialTool(),
             $this->createTool(),
             $this->updateTool(),
+            $this->copyTool(),
             $this->moveTool(),
             $this->widgetDocsTool(),
             $this->renderTool(),
@@ -162,6 +163,7 @@ class Tools
             'get_material'    => $this->materialArg($args),
             'create_material' => $this->write($args, 'create'),
             'update_material' => $this->write($args, 'update'),
+            'copy_material'   => $this->copyMaterial($args),
             'move_section'    => $this->moveSection($args),
             'get_widget_docs' => $this->widgetDocs($args),
             'render_widget'   => $this->renderWidget($args),
@@ -909,6 +911,34 @@ class Tools
     }
 
     /**
+     * @return array<string,mixed>
+     */
+    private function copyTool(): array
+    {
+        return [
+            'name'        => 'copy_material',
+            'title'       => 'Скопировать материал',
+            'description' => 'Создаёт в разделе копию материала: названия, тексты и связи переходят вместе с ним. '
+                . 'Занятый alias дополняется "_copy", а публикация копии наследуется от оригинала. '
+                . 'С dry_run=1 отвечает парой «было -> станет» и ничего не пишет.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'      => ['type' => 'integer', 'description' => 'Номер материала, который копируют'],
+                    'catalog' => ['type' => ['string', 'integer'], 'description' => 'Раздел, где появится копия: id или путь от корня ("default/news").'],
+                    'type'    => ['type' => 'string', 'description' => self::TYPE_HINT],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['id', 'catalog'],
+                'additionalProperties' => false,
+            ],
+            // каждый вызов создаёт ещё одну копию, поэтому повторить его тем же
+            // результатом не получится
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false],
+        ];
+    }
+
+    /**
      * Создание и правка идут одним шагом: поля кладут в запрос рядом со служебными параметрами.
      *
      * @param array $args
@@ -956,6 +986,39 @@ class Tools
             ], static fn($v) => $v !== null && $v !== []);
 
             return $out;
+        });
+    }
+
+    /**
+     * Копию делает то же действие API, что и кнопка back office: Material::copy() со
+     * своими правами на раздел и записью в журнал.
+     *
+     * @param array $args
+     * @return array
+     */
+    private function copyMaterial(array $args): array
+    {
+        if (empty($args['id'])) {
+            return self::failure('Нужно указать id материала');
+        }
+
+        if (empty($args['catalog'])) {
+            return self::failure('Нужно указать catalog: id раздела или путь от корня');
+        }
+
+        $answer = $this->api->call(
+            MaterialController::class, 'copy', self::only($args, ['id', 'catalog', 'type', 'dry_run'])
+        );
+
+        return self::answered($answer, static function (array $body): array {
+            return array_filter([
+                'success'  => $body['success'] ?? true,
+                'dry_run'  => $body['dry_run'] ?? null,
+                'message'  => $body['message'] ?? null,
+                'material' => isset($body['data']) ? self::trimMaterial($body['data']) : null,
+                'changes'  => $body['changes'] ?? null,
+                'catalog'  => $body['catalog'] ?? null,
+            ], static fn($v) => $v !== null && $v !== []);
         });
     }
 

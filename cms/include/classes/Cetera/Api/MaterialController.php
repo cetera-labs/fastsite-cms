@@ -304,7 +304,8 @@ class MaterialController extends AbstractController
      * POST /api/material/copy {"id":5,"catalog":"archive"} - копия материала.
      *
      * Копию делает Material::copy(): она сохраняет значения полей и связи, а alias
-     * получает свободное имя, если совпал с существующим.
+     * получает свободное имя, если совпал с существующим. С dry_run=1 отвечаю парой
+     * «было -> станет»: раздел, адрес копии и её публикация.
      *
      * @return JsonModel
      * @api
@@ -314,7 +315,8 @@ class MaterialController extends AbstractController
         $od = $this->type();
         $m  = Content::findMaterial($this->requestedId(), $od);
 
-        $this->checkAuthor($m, $this->catalogOf($m));
+        $from = $this->catalogOf($m);
+        $this->checkAuthor($m, $from);
 
         $catalog = $this->target($od);
         $this->checkCatalogRight($this->writeRights(), $catalog);
@@ -325,6 +327,7 @@ class MaterialController extends AbstractController
                 'dry_run'   => true,
                 'data'      => Content::material($m),
                 'catalog'   => Content::catalog($catalog),
+                'changes'   => Content::copyChanges($m, $from, $catalog, $m->copyAlias((int)$catalog->id)),
                 'message'   => 'Копию создам в разделе "'.$catalog->name.'" без параметра dry_run',
             ]);
         }

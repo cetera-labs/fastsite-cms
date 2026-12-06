@@ -341,6 +341,12 @@ final class AiAssistantTest extends TestCase
         return (bool) ((int) Cms::app()->getConn()->fetchOne('SELECT type FROM materials WHERE id = ?', [$id]) & MATH_PUBLISHED);
     }
 
+    /** Сколько материалов на сайте: копирование обязано добавить ровно одну строку */
+    private function countMaterials(): int
+    {
+        return (int) Cms::app()->getConn()->fetchOne('SELECT COUNT(*) FROM materials');
+    }
+
     protected function tearDown(): void
     {
         foreach (array_reverse($this->sections) as $id) {
@@ -388,6 +394,7 @@ final class AiAssistantTest extends TestCase
         $names = array_column($data['commands'], 'tool');
         $this->assertContains('find_materials', $names);
         $this->assertContains('update_material', $names);
+        $this->assertContains('copy_material', $names, 'Команда копирования не попала в список команд ассистента');
     }
 
     /** Команду берут из реестра инструментов: чужого имени ассистент не исполняет */
@@ -470,6 +477,43 @@ final class AiAssistantTest extends TestCase
         $this->assertSame($id, (int)$pending['pending']['args']['id']);
 
         $this->assertTrue($this->isPublished($id), 'Сухой прогон снял публикацию');
+    }
+
+    /**
+     * Команда копирования идёт тем же путём, что и правка: сухой прогон называет адрес
+     * копии, а подтверждение пишет её в разделе.
+     */
+    public function testCopyCommandWaitsForConfirmation(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        [, $stored] = $this->apiGet('/api/material/get?id=' . $id);
+        $catalog = (int) $stored['data']['catalog']['id'];
+        $before  = $this->countMaterials();
+
+        $data = $this->command('copy_material', ['id' => $id, 'catalog' => $catalog]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - команда не прошла проверку');
+        $this->assertTrue($data['needs_confirm'], 'Копирование не попросили подтвердить');
+        $this->assertTrue($data['dry_run'], 'В ответе нет отметки сухого прогона');
+
+        $changes = array_column((array) ($data['changes'] ?? []), null, 'field');
+
+        $this->assertArrayHasKey('alias', $changes, 'Команда не показала адрес копии: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
+        $this->assertStringEndsWith('_copy', (string) ($changes['alias']['to'] ?? ''), 'Копия в свой раздел не получила свободный адрес');
+        $this->assertSame($before, $this->countMaterials(), 'Сухой прогон скопировал материал');
+
+        $pending = $this->bo(['action' => 'pending']);
+
+        $this->assertSame('copy_material', $pending['pending']['tool'], 'В сеанс не легла команда копирования');
+        $this->assertSame($catalog, (int) $pending['pending']['args']['catalog']);
+
+        $data = $this->bo(['action' => 'confirm']);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённое копирование не исполнилось');
+        $this->assertStringEndsWith('_copy', (string) ($data['result']['material']['alias'] ?? ''), 'Копия записана под другим адресом');
+        $this->assertSame($before + 1, $this->countMaterials(), 'После подтверждения копии нет');
     }
 
     /** Подтверждение исполняет то, что лежит в сеансе, и помечает правку в журнале */
