@@ -39,10 +39,10 @@
 - Карта сайта для моделей: `Llms/Generator.php` строит `/llms.txt` и `/llms-full.txt` из видимых разделов
   и опубликованных материалов текущего сервера, `Llms/Markdown.php` сводит html поля `text` в markdown.
   Маршруты — в `cms/fo.php` рядом с `robots.txt`: адрес открыт без токена, скрытые и черновики не идут; настройки `llms_*` — в `FAQ.txt`.
-- ИИ-ассистент админки: `Ai/Provider.php` переводит фразу редактора в команду `{"tool":..., "args":...}` через
-  `chat/completions` (настройки `ai_*` в `FAQ.txt`), `Ai/Assistant.php` сверяет её с реестром `Mcp/Tools.php` и исполняет
-  от имени вошедшего пользователя: читающую — сразу, записывающую — через `dry_run` с подтверждением из сеанса
-  (`ai_pending`). Вход `cms/include/action_ai.php` (`run`, `ask`); в журнале правка помечена `[AI ...]`, фраза и команда — событиями `CORE_AI_*`.
+- ИИ-ассистент админки: `Ai/Provider.php` переводит фразу редактора в команду `{"tool":..., "args":...}` через `chat/completions`
+  (настройки `ai_*` в `FAQ.txt`), `Ai/Context.php` подбирает к фразе разделы, типы материалов и сущности модулей из `SiteSchema.php`
+  и реестра `Mcp/Tools.php` (кеш `Cache/Slot/Cms`), `Ai/Assistant.php` сверяет команду с реестром и исполняет от имени вошедшего:
+  читающую — сразу, записывающую — через `dry_run` с подтверждением из сеанса (`ai_pending`). Вход `action_ai.php`; в журнале `[AI ...]` и события `CORE_AI_*`.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
   `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`.
@@ -54,7 +54,7 @@
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`; изменил эндпоинт `Cetera\Api\*` — `sh dev/dev.sh spec`; расхождения ловят `ManifestsTest` и `ApiSpecTest`.
 - Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестров плагинов (инструменты и сущности) — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
 - Правка `Llms/Generator.php` или `Llms/Markdown.php` — правят `docs/docs/developer-guide/api/llms-txt.md` и `FAQ.txt`; проверяет `tests/Smoke/LlmsTest.php`.
-- Правка `Ai/Assistant.php`, `Ai/Provider.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом).
+- Правка `Ai/Assistant.php`, `Ai/Provider.php`, `Ai/Context.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом).
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'` и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.
 - Строки интерфейса — на русском через `$translator->_('...')`, комментарии тоже.

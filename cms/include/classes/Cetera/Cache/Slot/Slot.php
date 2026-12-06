@@ -56,7 +56,8 @@ class Slot {
     public function load()
     {
         $raw = $this->_getBackend()->load($this->_id);
-        return unserialize($raw);
+        // пустой слот бэкенд отдаёт null: unserialize(null) в PHP 8 устарел, а смысла в нём нет
+        return $raw === null || $raw === false ? false : unserialize($raw);
     }
     
     

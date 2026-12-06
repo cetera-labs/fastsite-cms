@@ -726,7 +726,7 @@ class Tools
                 if (!$detailed && empty($field['writable'])) {
                     continue;
                 }
-                $fields[] = $this->schemaField($field, $detailed);
+                $fields[] = self::schemaField($field, $detailed);
             }
 
             $item = [
@@ -749,11 +749,15 @@ class Tools
     /**
      * Одно поле схемы: имя, подпись, вид значения и границы.
      *
-     * @param array $field
+     * Форму поля знает только это место: контекст фразы (Cetera\Ai\Context) берёт её так же,
+     * чтобы модель видела поля одинаково в get_site_schema и в подсказке к заданию.
+     *
+     * @param array $field описание поля из Cetera\SiteSchema
      * @param bool $detailed
-     * @return array
+     * @return array<string,mixed>
+     * @api
      */
-    private function schemaField(array $field, bool $detailed): array
+    public static function schemaField(array $field, bool $detailed = false): array
     {
         $item = [
             'name'     => (string)($field['name'] ?? ''),

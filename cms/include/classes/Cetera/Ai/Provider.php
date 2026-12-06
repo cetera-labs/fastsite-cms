@@ -116,10 +116,11 @@ class Provider
      *
      * @param string $phrase задание, написанное текстом
      * @param array $definitions описания инструментов сайта из Cetera\Mcp\Tools
+     * @param array $context разделы, типы материалов и сущности, подходящие фразе (Cetera\Ai\Context)
      * @return array<string,mixed> success, command, text, model, reason, message
      * @api
      */
-    public function reply(string $phrase, array $definitions): array
+    public function reply(string $phrase, array $definitions, array $context = []): array
     {
         $phrase = trim($phrase);
 
@@ -133,7 +134,7 @@ class Provider
         }
 
         $sent = microtime(true);
-        $answer = $this->request($phrase, $definitions);
+        $answer = $this->request($phrase, $definitions, $context);
 
         $answer['elapsed'] = round(microtime(true) - $sent, 2);
         $answer['model']   = $this->model;
@@ -148,9 +149,10 @@ class Provider
      *
      * @param string $phrase
      * @param array $definitions
+     * @param array $context
      * @return array<string,mixed>
      */
-    private function request(string $phrase, array $definitions): array
+    private function request(string $phrase, array $definitions, array $context = []): array
     {
         $headers = ['Content-Type' => 'application/json'];
 
@@ -175,7 +177,7 @@ class Provider
                 'json'    => [
                     'model'       => $this->model,
                     'messages'    => [
-                        ['role' => 'system', 'content' => $this->instructions($definitions)],
+                        ['role' => 'system', 'content' => $this->instructions($definitions, $context)],
                         ['role' => 'user', 'content' => $phrase],
                     ],
                     // команда нужна та же, что и в прошлый раз: температура тут мешает
@@ -238,14 +240,17 @@ class Provider
     }
 
     /**
-     * System-сообщение: какие команды есть и в каком виде отвечать.
+     * System-сообщение: какие команды есть, что известно о сайте и в каком виде отвечать.
      *
-     * Команды кладут те же, что видит MCP-клиент: реестр сайта и есть белый список.
+     * Команды кладут те же, что видит MCP-клиент: реестр сайта и есть белый список. Контекст
+     * фразы собирает Cetera\Ai\Context - без него модель не знала бы ни id разделов, ни полей
+     * типа, ни записей модулей, и просила бы уточнить на каждом шаге.
      *
      * @param array $definitions
+     * @param array $context
      * @return string
      */
-    private function instructions(array $definitions): string
+    private function instructions(array $definitions, array $context = []): string
     {
         $tools = [];
 
@@ -270,13 +275,21 @@ class Provider
             ], static fn($v) => $v !== null && $v !== [] && $v !== '');
         }
 
-        return "Ты ассистент админки сайта на FastSite CMS. По заданию редактора выбери одну "
+        $text = "Ты ассистент админки сайта на FastSite CMS. По заданию редактора выбери одну "
             . "команду из списка и верни строго один JSON-объект без пояснений и без разметки: "
             . "{\"tool\":\"имя команды\",\"args\":{...}}. Команду бери только из списка, аргументы "
             . "- только те, что есть в этой команде. Числовые id разделов и материалов выдумывать "
-            . "нельзя: возьми их из аргументов команды или попроси уточнить. Если ни одна команда "
-            . "не подходит, верни {\"tool\":\"\",\"reason\":\"почему\"}."
+            . "нельзя: возьми их из контекста задания, из аргументов команды или попроси уточнить. "
+            . "Если ни одна команда не подходит, верни {\"tool\":\"\",\"reason\":\"почему\"}."
             . "\n\nКоманды сайта: " . json_encode($tools, JSON_UNESCAPED_UNICODE);
+
+        if ($context !== []) {
+            // контекст называют последним: он ближе всех к заданию редактора
+            $text .= "\n\nРазделы, типы материалов и сущности, которые подходят заданию: "
+                . json_encode($context, JSON_UNESCAPED_UNICODE);
+        }
+
+        return $text;
     }
 
     /**

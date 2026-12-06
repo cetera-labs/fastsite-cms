@@ -2,6 +2,7 @@
 namespace Cetera\Tests\Smoke;
 
 use Cetera\Ai\Assistant;
+use Cetera\Ai\Context;
 use Cetera\Ai\Provider;
 use Cetera\Application;
 use Cetera\Mcp\Tools;
@@ -28,6 +29,10 @@ use PHPUnit\Framework\TestCase;
  * Команды передают готовым JSON - так их отдаёт модель. Обмен с моделью проверяют
  * подменой транспорта (Cetera\Ai\Provider с GuzzleHttp\Handler\MockHandler): реального
  * эндпоинта нет, но запрос и разбор ответа идут тем же кодом, что и на рабочем сайте.
+ *
+ * Со CCTM-1639 к этому добавляется контекст фразы: Cetera\Ai\Context отбирает из описания сайта
+ * разделы, типы материалов и сущности модулей, которые относятся к заданию, - модель получает их
+ * вместе со списком команд и берёт отсюда настоящие id.
  *
  * Тест заводит раздел, материал и учётку редактора, и убирает их за собой.
  */
@@ -836,6 +841,130 @@ final class AiAssistantTest extends TestCase
         }
 
         $this->assertArrayNotHasKey('test_order', Tools::entities(), 'Сущность теста осталась в реестре');
+    }
+
+    /**
+     * Разделы и типы материалов для модели отбирает Cetera\Ai\Context по словам фразы (CCTM-1639):
+     * называют подошедший раздел, тип, которым в нём правят, и его записываемые поля. Полную
+     * выгрузку сайта в запрос не кладут - с установленными модулями она не помещается.
+     */
+    public function testContextFollowsThePhrase(): void
+    {
+        Cms::app();
+        [, $alias] = $this->newMaterial();
+
+        $context = Context::forPhrase('обновить новость про выставку в разделе ассистента ' . $alias);
+
+        $section = [];
+        foreach ((array) ($context['catalogs'] ?? []) as $row) {
+            if (($row['alias'] ?? '') === $alias) {
+                $section = $row;
+                break;
+            }
+        }
+
+        $this->assertNotSame([], $section, 'Раздела задания нет среди подошедших: '
+            . json_encode($context['catalogs'] ?? [], JSON_UNESCAPED_UNICODE));
+        $this->assertGreaterThan(0, (int) ($section['id'] ?? 0), 'Раздел назвали без id - команде писать некуда');
+        $this->assertSame('materials', $section['materialType'] ?? null, 'Типа материалов раздела нет');
+
+        $this->assertLessThanOrEqual(Context::CATALOG_LIMIT, count((array) ($context['catalogs'] ?? [])));
+        $this->assertLessThanOrEqual(Context::TYPE_LIMIT, count((array) ($context['materialTypes'] ?? [])));
+
+        $types = array_column((array) ($context['materialTypes'] ?? []), 'fields', 'alias');
+        $this->assertArrayHasKey('materials', $types, 'Типа материалов подошедшего раздела в контексте нет');
+        $this->assertArrayNotHasKey('users', $types, 'Контекст назвал тип, которым правит администратор');
+        $this->assertArrayNotHasKey('dir_data', $types, 'Тип разделов ушёл к командам материалов');
+
+        $fields = array_column((array) $types['materials'], 'name');
+        $this->assertContains('name', $fields, 'Заголовка материала среди полей контекста нет');
+        $this->assertContains('text', $fields);
+        $this->assertNotContains('id', $fields, 'Служебное поле ушло модели как записываемое');
+
+        // фраза, которая не назвала ни раздела, ни типа, всё равно даёт настоящие id
+        $this->assertNotEmpty(Context::forPhrase('перенести всё в новый шаблон')['catalogs'] ?? [],
+            'Без подошедших слов контекст остался пуст');
+    }
+
+    /**
+     * Сущности модулей в контекст приходят из реестра Cetera\Mcp\Tools - через ObjectDefinition их
+     * не описать. Снятие сущности меняет подпись выгрузки, и контекст строят заново, а не по старому.
+     */
+    public function testContextListsPluginEntities(): void
+    {
+        Cms::app();
+
+        $this->assertTrue(Tools::registerEntity('test', [
+            'name'        => 'test_order',
+            'title'       => 'Заказ',
+            'description' => 'Заказы тестового модуля: ищут по номеру или телефону.',
+            'search'      => ['fields' => ['номер', 'телефон']],
+            'states'      => [1 => 'новый', 2 => 'оплачен'],
+            'link'        => '/admin/?page=test.orders&id={id}',
+        ], static fn (array $args): array => []), 'Сущность теста не приняли: '
+            . json_encode(Tools::rejections(), JSON_UNESCAPED_UNICODE));
+
+        try {
+            $found = [];
+            foreach ((array) (Context::forPhrase('проверь, оплачен ли заказ 412 по номеру')['entities'] ?? []) as $row) {
+                if (($row['name'] ?? '') === 'test_order') {
+                    $found = $row;
+                    break;
+                }
+            }
+
+            $this->assertNotSame([], $found, 'Сущности модуля нет в контексте фразы');
+            $this->assertSame('Заказ', $found['title'] ?? null);
+            $this->assertSame(['номер', 'телефон'], $found['search'] ?? [], 'Полям поиска сущности в контексте нет');
+            $this->assertSame([1 => 'новый', 2 => 'оплачен'], $found['states'] ?? [], 'Состояний сущности в контексте нет');
+            $this->assertSame('/admin/?page=test.orders&id={id}', $found['link'] ?? null, 'Ссылки на карточку нет');
+        } finally {
+            Tools::unregisterEntity('test_order');
+        }
+
+        $this->assertNotContains('test_order',
+            array_column((array) (Context::forPhrase('проверь, оплачен ли заказ 412 по номеру')['entities'] ?? []), 'name'),
+            'Контекст помнит сущность после её снятия');
+    }
+
+    /** Контекст фразы уходит модели вместе со списком команд, но после него - ближе к заданию */
+    public function testModelGetsContextWithThePhrase(): void
+    {
+        $this->enableAssistant();
+        [, $alias] = $this->newMaterial();
+
+        $history   = [];
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+        ], $history));
+
+        $data = $assistant->ask('обновить новость про выставку в разделе ассистента ' . $alias);
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - команда модели не исполнилась');
+        $this->assertCount(1, $history, 'Обращений к модели было больше одного');
+
+        $body = json_decode((string) $history[0]['request']->getBody(), true);
+        $this->assertIsArray($body['messages'] ?? null);
+        $system = (string) $body['messages'][0]['content'];
+
+        $commands = strpos($system, 'Команды сайта:');
+        $marker   = 'которые подходят заданию: ';
+        $at       = strpos($system, $marker);
+
+        $this->assertIsInt($commands);
+        $this->assertIsInt($at, 'Модель не получила контекст фразы');
+        $this->assertLessThan($at, $commands, 'Контекст встал перед списком команд');
+
+        $sent = json_decode((string) substr($system, $at + strlen($marker)), true);
+
+        $this->assertIsArray($sent, 'Контекст ушёл модели не JSON: ' . mb_substr($system, $at, 120));
+        $this->assertContains($alias, array_column((array) ($sent['catalogs'] ?? []), 'alias'),
+            'Раздела задания в контексте модели нет');
+        $this->assertContains('materials', array_column((array) ($sent['materialTypes'] ?? []), 'alias'));
+        $this->assertLessThanOrEqual(Context::CHAR_LIMIT,
+            mb_strlen((string) json_encode($sent, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'UTF-8'),
+            'Контекст вышел из своих границ');
     }
 
     /** Записывающую команду модель проводит через тот же сухой прогон, что и команду вручную */
