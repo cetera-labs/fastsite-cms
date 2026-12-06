@@ -32,6 +32,8 @@ class Event {
 	const EVENT_CORE_MATH_PUB = 10;
 	const EVENT_CORE_MATH_UNPUB = 11;
 	const EVENT_CORE_USER_PROP = 12;
+	const EVENT_CORE_AI_COMMAND = 'CORE_AI_COMMAND';
+	const EVENT_CORE_AI_ERROR = 'CORE_AI_ERROR';
 	
 	private static $listeners = array();
 		

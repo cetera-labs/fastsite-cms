@@ -9,6 +9,9 @@ namespace Cetera;
  * office, ответ уходит JSON. Всю логику держит Cetera\Ai\Assistant - там сверка команды с
  * реестром инструментов, подтверждение записи и метка в журнале аудита.
  *
+ * Действие ask отдаёт фразу модели: её в команду переводит Cetera\Ai\Provider, а исполняют
+ * её тем же путем, что и команду, названную текстом JSON в действии run.
+ *
  * Подтверждение берут из сеанса, а не из повторного запроса: исполняют ровно то, что
  * показали редактору вместе со списком изменений.
  *
@@ -54,6 +57,18 @@ if (Ai\Assistant::enabled()) {
             }
 
             $res = $action === 'check' ? $assistant->check($command) : $assistant->run($command);
+            break;
+
+        // фразу редактора переводит в команду языковая модель (Cetera\Ai\Provider)
+        case 'ask':
+            $phrase = trim((string) ($_POST['phrase'] ?? ''));
+
+            if ($phrase === '') {
+                $res = ['success' => false, 'message' => $translator->_('Нужно написать, что сделать')];
+                break;
+            }
+
+            $res = $assistant->ask($phrase);
             break;
 
         default:

@@ -10,6 +10,7 @@
 namespace Cetera\Ai;
 
 use Cetera\Application;
+use Cetera\Event;
 use Cetera\Mcp\Tools;
 use Cetera\User;
 
@@ -34,6 +35,9 @@ use Cetera\User;
  * список изменений, затем подтверждение того же пользователя. Подтверждённую команду берут
  * из сеанса, а не из нового запроса: иначе клиент подставил бы то, что не показывали.
  *
+ * Фразу редактора в команду переводит Cetera\Ai\Provider - см. ask(). Команда модели идёт тот же
+ * путь, что и названная вручную, а в журнале остаются и фраза, и выбранная команда.
+ *
  * @package FastsiteCMS
  */
 class Assistant
@@ -55,6 +59,9 @@ class Assistant
 
     /** @var array|null описания инструментов, прочитанные один раз на запрос */
     private $definitions;
+
+    /** @var Provider|null модель, переводящая фразу в команду; тест подставляют свою */
+    private $provider;
 
     /**
      * @param User|null $user пользователь, чьи права проверяют; по умолчанию вошедший в админку
@@ -109,6 +116,82 @@ class Assistant
         }
 
         return $rows;
+    }
+
+    /**
+     * Модель, которая переводит фразу в команду. По умолчанию берут настройки сайта из .prefs.
+     *
+     * @return Provider
+     * @api
+     */
+    public function provider(): Provider
+    {
+        if ($this->provider === null) {
+            $this->provider = new Provider();
+        }
+
+        return $this->provider;
+    }
+
+    /**
+     * Подменить модель: нужна тесту и сайтам со своим способом обращения к модели.
+     *
+     * @param Provider $provider
+     * @return void
+     * @api
+     */
+    public function setProvider(Provider $provider): void
+    {
+        $this->provider = $provider;
+    }
+
+    /**
+     * Исполняет команду, которую модель составила из фразы редактора.
+     *
+     * Модель отдаёт только команду - её проверяет по реестру инструментов и исполняет тот же
+     * run(), что принимает команду, названную вручную. Свободный текст модели не исполняют.
+     * Фразу и выбранную команду записывают в журнал: правка пришла не из формы, и без записи
+     * не объяснить, что редактор просил и что модель решила.
+     *
+     * @param string $phrase задание, написанное текстом
+     * @return array<string,mixed> ответ run() с добавленными phrase, command и model
+     * @api
+     */
+    public function ask(string $phrase): array
+    {
+        $phrase = trim($phrase);
+
+        if ($phrase === '') {
+            return ['success' => false, 'tool' => '', 'message' => 'Нужно написать, что сделать'];
+        }
+
+        $reply = $this->provider()->reply($phrase, $this->tools());
+
+        if (empty($reply['success'])) {
+            $message = (string) ($reply['message'] ?? 'Модель не ответила');
+            $this->journal(EVENT_CORE_AI_ERROR, 'Фраза "' . self::quote($phrase) . '": ' . $message);
+
+            return ['success' => false, 'tool' => '', 'phrase' => $phrase, 'message' => $message];
+        }
+
+        $command = (array) $reply['command'];
+        $answer  = $this->run($command);
+
+        $answer['phrase']  = $phrase;
+        $answer['command'] = $command;
+        $answer['model']   = (string) ($reply['model'] ?? '');
+
+        $text = 'Фраза "' . self::quote($phrase) . '" -> ' . trim((string) ($command['tool'] ?? ''))
+            . ' ' . json_encode($this->args($command), JSON_UNESCAPED_UNICODE);
+
+        if (empty($answer['success'])) {
+            $this->journal(EVENT_CORE_AI_ERROR, $text . ': ' . (string) ($answer['message'] ?? 'команда не прошла'));
+        }
+        else {
+            $this->journal(EVENT_CORE_AI_COMMAND, $text);
+        }
+
+        return $answer;
     }
 
     /**
@@ -366,6 +449,39 @@ class Assistant
         unset($session[self::PENDING]);
 
         return true;
+    }
+
+    /**
+     * Записывает в журнал аудита, как фраза превратилась в команду.
+     *
+     * События идут через общий обработчик: он же решает, сохранять ли запись, и подставляет
+     * автора. Ошибка журнала не должна оставлять редактора без ответа.
+     *
+     * @param string|int $code EVENT_CORE_AI_COMMAND или EVENT_CORE_AI_ERROR
+     * @param string $text
+     * @return void
+     */
+    private function journal($code, string $text): void
+    {
+        try {
+            Event::trigger($code, ['message' => $text]);
+        }
+        catch (\Throwable) {
+            // журнал не оставляет редактора без ответа
+        }
+    }
+
+    /**
+     * Короткая цитата фразы: длинное задание в журнале только мешает.
+     *
+     * @param string $text
+     * @return string
+     */
+    private static function quote(string $text): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+
+        return mb_strlen($text) > 200 ? rtrim(mb_substr($text, 0, 200)) . '…' : $text;
     }
 
     /**

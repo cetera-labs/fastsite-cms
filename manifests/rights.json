@@ -99,7 +99,7 @@
             "description": "Контент-редакторы",
             "at": "cms/include/constants.php:109",
             "checkedIn": [
-                "cms/include/classes/Cetera/BackOffice.php:172",
+                "cms/include/classes/Cetera/BackOffice.php:174",
                 "cms/include/data_tree.php:25"
             ],
             "checkedCount": 2

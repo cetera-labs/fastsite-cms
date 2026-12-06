@@ -21,6 +21,37 @@
             "type": "bool"
         },
         {
+            "key": "ai_endpoint",
+            "documented": true,
+            "description": "Адрес языковой модели, которая переводит фразу редактора в команду сайта. Формат обмена - chat/completions, его говорят и свои серверы, и внешние",
+            "example": "http://127.0.0.1:11434/v1/chat/completions",
+            "disabledInFaq": true,
+            "type": "string"
+        },
+        {
+            "key": "ai_key",
+            "documented": true,
+            "description": "Ключ доступа, если модель его требует. Его не показывают ни в одном ответе и не кладут в журнал аудита",
+            "disabledInFaq": true,
+            "type": "string"
+        },
+        {
+            "key": "ai_model",
+            "documented": true,
+            "description": "Имя модели, которое отправляют в запросе вместе с описанием команд сайта",
+            "example": "qwen2.5:7b",
+            "disabledInFaq": true,
+            "type": "string"
+        },
+        {
+            "key": "ai_timeout",
+            "documented": true,
+            "description": "Сколько секунд ждут ответа модели. По умолчанию 60",
+            "example": "60",
+            "disabledInFaq": true,
+            "type": "int"
+        },
+        {
             "key": "api_jwt_key",
             "documented": true,
             "description": "Ключ подписи токенов. Обязателен: без него /api/getToken отвечает ошибкой. Длинная случайная строка, например вывод php -r \"echo bin2hex(random_bytes(32));\"",

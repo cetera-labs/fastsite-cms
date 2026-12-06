@@ -20,6 +20,22 @@
     ],
     "events": [
         {
+            "name": "CORE_AI_COMMAND",
+            "const": "EVENT_CORE_AI_COMMAND",
+            "value": "CORE_AI_COMMAND",
+            "classConst": "Cetera\\Event::EVENT_CORE_AI_COMMAND",
+            "title": "ИИ-ассистент исполнил команду сайта",
+            "inJournal": true
+        },
+        {
+            "name": "CORE_AI_ERROR",
+            "const": "EVENT_CORE_AI_ERROR",
+            "value": "CORE_AI_ERROR",
+            "classConst": "Cetera\\Event::EVENT_CORE_AI_ERROR",
+            "title": "ИИ-ассистент: ошибка обращения к модели",
+            "inJournal": true
+        },
+        {
             "name": "CORE_BO_LOGIN_FAIL",
             "const": "EVENT_CORE_BO_LOGIN_FAIL",
             "value": 2,
