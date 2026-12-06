@@ -79,7 +79,7 @@
             "description": "Пользователи с доступом к REST API",
             "at": "cms/include/constants.php:110",
             "checkedIn": [
-                "cms/include/classes/Cetera/Api/AbstractController.php:489"
+                "cms/include/classes/Cetera/Api/AbstractController.php:535"
             ],
             "checkedCount": 1
         },

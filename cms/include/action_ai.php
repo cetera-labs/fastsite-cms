@@ -1,0 +1,65 @@
+<?php
+namespace Cetera;
+/**
+ * Fastsite CMS 3
+ *
+ * ИИ-ассистент админки: команда, которую модель составила из фразы пользователя.
+ *
+ * Вход устроен как у остальных action_*: common_bo.php проверяет сеанс и доступ в back
+ * office, ответ уходит JSON. Всю логику держит Cetera\Ai\Assistant - там сверка команды с
+ * реестром инструментов, подтверждение записи и метка в журнале аудита.
+ *
+ * Подтверждение берут из сеанса, а не из повторного запроса: исполняют ровно то, что
+ * показали редактору вместе со списком изменений.
+ *
+ * @package FastsiteCMS
+ * @version $Id$
+ * @copyright 2000-2026 Cetera labs (http://www.cetera.ru)
+ * @author Roman Romanov <nicodim@mail.ru>
+ **/
+include('common_bo.php');
+
+$res = ['success' => false, 'message' => $translator->_('Ассистент выключен на сайте')];
+
+if (Ai\Assistant::enabled()) {
+    $assistant = new Ai\Assistant($user);
+    $action    = (string) ($_REQUEST['action'] ?? 'run');
+
+    switch ($action) {
+        // список доступных команд - его показывает интерфейс и по нему сверяются тесты
+        case 'tools':
+            $res = ['success' => true, 'commands' => $assistant->summary()];
+            break;
+
+        // что ждёт подтверждения после перезагрузки вкладки
+        case 'pending':
+            $res = ['success' => true, 'pending' => $assistant->pending()];
+            break;
+
+        case 'cancel':
+            $res = $assistant->cancel();
+            break;
+
+        case 'confirm':
+            $res = $assistant->confirm();
+            break;
+
+        case 'check':
+        case 'run':
+            $command = json_decode((string) ($_POST['command'] ?? ''), true);
+
+            if (!is_array($command)) {
+                $res = ['success' => false, 'message' => $translator->_('Команда не пришла как JSON')];
+                break;
+            }
+
+            $res = $action === 'check' ? $assistant->check($command) : $assistant->run($command);
+            break;
+
+        default:
+            $res = ['success' => false, 'message' => $translator->_('Неизвестное действие')];
+            break;
+    }
+}
+
+echo json_encode($res, JSON_UNESCAPED_UNICODE);

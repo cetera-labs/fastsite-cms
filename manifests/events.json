@@ -29,7 +29,7 @@
             "triggeredAt": [
                 "cms/include/action_login.php:54",
                 "cms/include/action_login.php:59",
-                "cms/include/classes/Cetera/Api/AbstractController.php:482",
+                "cms/include/classes/Cetera/Api/AbstractController.php:528",
                 "cms/include/classes/Cetera/Api/UserController.php:42",
                 "cms/include/classes/Cetera/Api/UserController.php:47"
             ],
@@ -47,7 +47,7 @@
             "inJournal": true,
             "triggeredAt": [
                 "cms/include/action_login.php:65",
-                "cms/include/classes/Cetera/Api/AbstractController.php:498",
+                "cms/include/classes/Cetera/Api/AbstractController.php:544",
                 "cms/include/classes/Cetera/Api/UserController.php:55"
             ],
             "triggeredCount": 3,

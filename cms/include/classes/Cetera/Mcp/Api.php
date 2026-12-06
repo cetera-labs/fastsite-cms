@@ -93,9 +93,9 @@ class Api
         $c->setEvent($event);
 
         // токен MCP-сервер проверил сам: пользователем делимся, чтобы контроллер
-        // не требовал заголовка Authorization и не считал запрос анонимным
+        // не требовал заголовка Authorization и не спрашивал группу у внутреннего вызова
         if ($this->user) {
-            $c->user = $this->user;
+            $c->setInternalUser($this->user);
         }
 
         $model = $c->dispatch($request, $response);

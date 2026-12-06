@@ -13,6 +13,14 @@
     },
     "prefs": [
         {
+            "key": "ai_assistant",
+            "documented": true,
+            "description": "Ассистента включают на сайтах, где ему доверяют. Без настройки вход ничего не исполняет",
+            "example": "1",
+            "disabledInFaq": true,
+            "type": "bool"
+        },
+        {
             "key": "api_jwt_key",
             "documented": true,
             "description": "Ключ подписи токенов. Обязателен: без него /api/getToken отвечает ошибкой. Длинная случайная строка, например вывод php -r \"echo bin2hex(random_bytes(32));\"",
@@ -55,7 +63,7 @@
             "disabledInFaq": true,
             "type": "int",
             "readIn": [
-                "cms/include/classes/Cetera/Api/AbstractController.php:406"
+                "cms/include/classes/Cetera/Api/AbstractController.php:452"
             ],
             "readCount": 1
         },
@@ -68,7 +76,7 @@
             "type": "int",
             "readIn": [
                 "cms/api.php:261",
-                "cms/include/classes/Cetera/Api/AbstractController.php:400"
+                "cms/include/classes/Cetera/Api/AbstractController.php:446"
             ],
             "readCount": 2
         },
