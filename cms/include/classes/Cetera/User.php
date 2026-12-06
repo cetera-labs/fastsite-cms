@@ -581,6 +581,9 @@ class User extends DynamicFieldsObjectPredefined implements User\UserInterface {
 			}			
 		}
 
+		// self-registration must not choose groups, id, status or registration date
+		unset($params['groups'], $params['id'], $params['disabled'], $params['date_reg']);
+
 		$u = self::create();
 		$u->setFields($params);		
 		$u->save();
