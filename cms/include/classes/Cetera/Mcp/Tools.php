@@ -30,6 +30,11 @@ use Cetera\User;
  * Плагины добавляют свои инструменты в реестр Tools::register(): описания от них
  * идут в тот же tools/list, а вызываются они тем же кодом, что и инструменты ядра.
  *
+ * Кроме инструментов модуль объявляет свои сущности - Tools::registerEntity(): заказы,
+ * платежи, купоны. Ядро их не знает: у них нет полей в types_fields, привязки к разделу
+ * и бита публикации, поэтому ни SiteSchema, ни MaterialController их не описывают. По этим
+ * объявлениям работает единая команда find_entities.
+ *
  * @package FastsiteCMS
  */
 class Tools
@@ -53,8 +58,17 @@ class Tools
     /** Сколько инструментов может принести один плагин: список не должен разрастись без меры */
     private const PLUGIN_LIMIT = 20;
 
+    /** Сколько сущностей объявляет один плагин: они попадают в контекст модели на каждый запрос */
+    private const ENTITY_LIMIT = 10;
+
+    /** Имя общей команды поиска сущностей: занято, как и имена инструментов ядра */
+    private const ENTITY_TOOL = 'find_entities';
+
     /** @var array<string,array{description:array<string,mixed>,handler:callable,plugin:string}> инструменты плагинов */
     private static $registered = [];
+
+    /** @var array<string,array{description:array<string,mixed>,handler:callable,plugin:string}> сущности плагинов */
+    private static $entities = [];
 
     /** @var array<string,string> почему описание не приняли: имя => причина */
     private static $rejected = [];
@@ -99,6 +113,11 @@ class Tools
             $tools = array_merge($tools, $this->dev->definitions());
         }
 
+        if (self::$entities !== []) {
+            // команда появляется с первой объявленной сущностью: пустого перечисления модель не ждёт
+            $tools[] = $this->entitiesTool();
+        }
+
         foreach (self::$registered as $tool) {
             $description = $tool['description'];
             // по _meta агент видит, чей код правит сайт: у инструментов ядра его нет
@@ -121,6 +140,10 @@ class Tools
 
         if (Dev::allowed()) {
             $names = array_merge($names, Dev::names());
+        }
+
+        if (self::$entities !== []) {
+            $names[] = self::ENTITY_TOOL;
         }
 
         return array_merge($names, array_keys(self::$registered));
@@ -148,6 +171,10 @@ class Tools
      */
     public function call(string $name, array $args): array
     {
+        if ($name === self::ENTITY_TOOL) {
+            return $this->findEntities($args);
+        }
+
         if (isset(self::$registered[$name])) {
             return $this->plugin($name, $args);
         }
@@ -208,9 +235,9 @@ class Tools
             !str_starts_with($name, $owner.'_') => 'имя инструмента должно начинаться с префикса плагина "'.$owner.'_"',
             empty($description['description']) => 'нужно описание инструмента: его читает модель, а не программа',
             ($description['inputSchema']['type'] ?? '') !== 'object' => 'нужен inputSchema с type "object"',
-            in_array($name, self::CORE_NAMES, true) || in_array($name, Dev::names(), true) => 'такое имя занято инструментом ядра',
+            in_array($name, self::CORE_NAMES, true) || $name === self::ENTITY_TOOL || in_array($name, Dev::names(), true) => 'такое имя занято инструментом ядра',
             isset(self::$registered[$name]) => 'такой инструмент уже зарегистрирован плагином "'.self::$registered[$name]['plugin'].'"',
-            count(self::ownedBy($owner)) >= self::PLUGIN_LIMIT => 'от одного плагина не больше '.self::PLUGIN_LIMIT.' инструментов',
+            count(self::ownedBy($owner, self::$registered)) >= self::PLUGIN_LIMIT => 'от одного плагина не больше '.self::PLUGIN_LIMIT.' инструментов',
             default => '',
         };
 
@@ -266,8 +293,8 @@ class Tools
     }
 
     /**
-     * Почему описание не приняли: плагин молча остаётся без инструмента, и причину
-     * смотрят здесь.
+     * Почему описание не приняли: плагин молча остаётся без инструмента или сущности,
+     * и причину смотрят здесь.
      *
      * @return array<string,string> имя => сообщение
      * @api
@@ -279,11 +306,12 @@ class Tools
 
     /**
      * @param string $owner имя плагина в нормализованном виде
+     * @param array $registry реестр инструментов или сущностей
      * @return string[]
      */
-    private static function ownedBy(string $owner): array
+    private static function ownedBy(string $owner, array $registry): array
     {
-        return array_keys(array_filter(self::$registered, static fn(array $tool) => $tool['plugin'] === $owner));
+        return array_keys(array_filter($registry, static fn(array $tool) => $tool['plugin'] === $owner));
     }
 
     /**
@@ -342,6 +370,263 @@ class Tools
         return $result;
     }
 
+    // ------------------------------------------------------- сущности плагинов
+
+    /**
+     * Добавляет сущность плагина в реестр: запись, которой нет среди материалов сайта.
+     *
+     * Плагин зовёт её из своего config.php через Application::registerMcpEntity(). Описание
+     * отвечает на три вопроса: как люди называют эту запись (search.fields - номер, телефон
+     * или дата), в каких состояниях она бывает (states) и как выглядит ссылка на неё в
+     * админке (link). Отвечает на них ядро не умеет: заказ наследует DbObject напрямую,
+     * минуя DynamicObject, поэтому ни схема типов, ни контроллеры материалов его не знают.
+     *
+     * Обработчик получает аргументы поиска ("query" и "limit") и мост к контроллерам API,
+     * а возвращает список записей вида [["id" => ..., "title" => ...], ...]. Поле "id" нужно:
+     * по нему подставляют значение в link. Строки обрабатывает код плагина - свою БД он
+     * читает сам, чужих контроллеров у него нет.
+     *
+     * @param string $plugin имя плагина из каталога plugins/ - оно же префикс имени сущности
+     * @param array{name:string,title?:string,description:string,search:array,states?:array,link?:string} $description
+     * @param callable(array $args, Api $api): array $handler
+     * @return bool принято ли описание; при false сущность в реестр не попадает
+     * @api
+     */
+    public static function registerEntity(string $plugin, array $description, callable $handler): bool
+    {
+        $owner = preg_replace('/[^a-z0-9_]/', '_', strtolower(trim($plugin))) ?? '';
+        $name = (string)($description['name'] ?? '');
+        $key = $name !== '' ? $name : ($owner !== '' ? $owner : 'без имени');
+        $link = trim((string)($description['link'] ?? ''));
+
+        // поля поиска называет человек, а не колонка таблицы: этот список читает модель
+        $fields = array_values(array_filter(
+            array_map(static fn($v) => trim((string)$v), (array)($description['search']['fields'] ?? [])),
+            static fn(string $v) => $v !== ''
+        ));
+
+        $states = [];
+        foreach ((array)($description['states'] ?? []) as $value => $title) {
+            $states[(string)$value] = trim((string)$title);
+        }
+        $states = array_filter($states, static fn(string $v) => $v !== '');
+
+        $reason = match (true) {
+            $owner === '' => 'нужно имя плагина: оно же префикс имени сущности',
+            !preg_match(self::NAME_PATTERN, $name) => 'имя сущности берут из строчных букв, цифр и подчёркивания, от 3 до 64 знаков',
+            !str_starts_with($name, $owner.'_') => 'имя сущности должно начинаться с префикса плагина "'.$owner.'_"',
+            empty($description['description']) => 'нужно описание сущности: его читает модель, а не программа',
+            $fields === [] => 'нужно указать search.fields: как называют такую запись - "номер", "телефон", "дата"',
+            isset($description['states']) && !is_array($description['states']) => 'состояния задают списком "значение => название"',
+            $link !== '' && (!str_starts_with($link, '/') || !str_contains($link, '{id}')) => 'ссылка в админке задаётся относительным адресом с {id}',
+            in_array($name, self::CORE_NAMES, true) || $name === self::ENTITY_TOOL || in_array($name, Dev::names(), true) => 'такое имя занято инструментом ядра',
+            isset(self::$registered[$name]) => 'такое имя занято инструментом плагина "'.self::$registered[$name]['plugin'].'"',
+            isset(self::$entities[$name]) => 'такая сущность уже зарегистрирована плагином "'.self::$entities[$name]['plugin'].'"',
+            count(self::ownedBy($owner, self::$entities)) >= self::ENTITY_LIMIT => 'от одного плагина не больше '.self::ENTITY_LIMIT.' сущностей',
+            default => '',
+        };
+
+        if ($reason !== '') {
+            self::$rejected[$key] = $reason;
+
+            return false;
+        }
+
+        self::$entities[$name] = [
+            'description' => array_filter([
+                'name'        => $name,
+                'title'       => trim((string)($description['title'] ?? '')) ?: $name,
+                'description' => trim((string)$description['description']),
+                'search'      => array_filter([
+                    'fields'  => $fields,
+                    'example' => trim((string)($description['search']['example'] ?? '')),
+                ], static fn($v) => $v !== '' && $v !== []),
+                'states'      => $states,
+                'link'        => $link,
+            ], static fn($v) => $v !== '' && $v !== []),
+            'handler' => $handler,
+            'plugin'  => $owner,
+        ];
+        unset(self::$rejected[$key]);
+
+        return true;
+    }
+
+    /**
+     * Убирает сущность плагина из реестра.
+     *
+     * @param string $name
+     * @return bool была ли сущность в реестре
+     * @api
+     */
+    public static function unregisterEntity(string $name): bool
+    {
+        $was = isset(self::$entities[$name]);
+
+        unset(self::$entities[$name], self::$rejected[$name]);
+
+        return $was;
+    }
+
+    /**
+     * Что плагины объявили искать у себя: заказы, платежи, купоны.
+     *
+     * Список читают get_site_schema и Cetera\Ai\Assistant: по нему модель понимает, что на
+     * сайте есть записи вне материалов, и как их назвать словами редактора. Обработчиков здесь
+     * нет - описание уходит в ответ и в контекст запроса.
+     *
+     * @return array<string,array<string,mixed>> имя сущности => её описание
+     * @api
+     */
+    public static function entities(): array
+    {
+        $out = [];
+
+        foreach (self::$entities as $name => $entity) {
+            $out[$name] = $entity['description'] + ['plugin' => $entity['plugin']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Описание команды find_entities - его строят по реестру сущностей.
+     *
+     * Одной командой, а не по одной на каждый модуль: иначе список инструментов рос бы
+     * вместе с числом плагинов, а модель выбирала бы между почти одинаковыми описаниями.
+     *
+     * @return array<string,mixed>
+     */
+    private function entitiesTool(): array
+    {
+        $hint = [];
+
+        foreach (self::entities() as $entity) {
+            $hint[] = $entity['name'].' - '.$entity['title'].', ищут по: '
+                .implode(', ', $entity['search']['fields'] ?? []);
+        }
+
+        return [
+            'name'        => self::ENTITY_TOOL,
+            'title'       => 'Найти запись модуля',
+            'description' => 'Записи плагинов, которых нет среди материалов сайта. query пишут словами '
+                .'редактора - номер, телефон или дату, как его назвали. Каждая строка ответа получает '
+                .'link - адрес карточки в админке. Данные сайта не меняет. Доступны: '
+                .implode('; ', $hint).'.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'entity' => [
+                        'type'        => 'string',
+                        'enum'        => array_keys(self::$entities),
+                        'description' => 'Сущность из get_site_schema',
+                    ],
+                    'query'  => [
+                        'type'        => 'string',
+                        'description' => 'Как назвали запись: номер, телефон, дата или часть текста',
+                    ],
+                    'limit'  => [
+                        'type'        => 'integer',
+                        'description' => 'Сколько строк отдать: не больше '.self::PAGE_LIMIT,
+                    ],
+                ],
+                'required' => ['entity', 'query'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * Ищет сущность тем же обработчиком, которым её объявили.
+     *
+     * Сбой модуля - ошибка инструмента (isError), как у инструментов плагинов: сеанс клиента
+     * не рвётся, а модель видит причину. Пустой ответ говорят отдельно: иначе модель
+     * выдаёт отсутствующий результат за найденный.
+     *
+     * @param array $args
+     * @return array
+     */
+    private function findEntities(array $args): array
+    {
+        if (self::$entities === []) {
+            return self::failure('Ни один модуль не объявил свою сущность: на сайте ищут только материалы');
+        }
+
+        $name = (string)($args['entity'] ?? '');
+
+        if (!isset(self::$entities[$name])) {
+            return self::failure('Сущность "'.$name.'" не объявлена ни одним модулем',
+                ['entity' => 'доступны: '.implode(', ', array_keys(self::$entities))]);
+        }
+
+        $query = trim((string)($args['query'] ?? ''));
+
+        if ($query === '') {
+            return self::failure('Нужно указать query: как назвали запись - номер, телефон или дату');
+        }
+
+        $entity = self::$entities[$name];
+        $limit = self::limit($args['limit'] ?? null);
+
+        try {
+            $rows = ($entity['handler'])(['query' => $query, 'limit' => $limit], $this->api);
+        }
+        catch (\Throwable $e) {
+            return self::failure('Модуль "'.$entity['plugin'].'" не нашёл сущность "'.$name.'": '.$e->getMessage());
+        }
+
+        if (!is_array($rows)) {
+            return self::failure('Обработчик сущности "'.$name.'" вернул не список записей');
+        }
+
+        $items = [];
+
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $items[] = self::entityRow((array)$row, $entity['description']);
+            }
+        }
+
+        $body = [
+            'entity' => $name,
+            'title'  => $entity['description']['title'] ?? $name,
+            'query'  => $query,
+            'found'  => count($items),
+            'items'  => $items,
+        ];
+
+        if (empty($items)) {
+            $body['message'] = 'Запись "'.$query.'" не нашлась: уточните номер, телефон или дату у редактора';
+        }
+
+        if (!empty($entity['description']['states'])) {
+            // состояния отдают один раз на ответ: по ним модель переведёт число из строки в название
+            $body['states'] = $entity['description']['states'];
+        }
+
+        return self::result($body);
+    }
+
+    /**
+     * Строка поиска: то, что вернул модуль, плюс готовая ссылка на карточку в админке.
+     *
+     * @param array $row
+     * @param array $entity описание сущности
+     * @return array
+     */
+    private static function entityRow(array $row, array $entity): array
+    {
+        $link = (string)($entity['link'] ?? '');
+        $id = $row['id'] ?? '';
+
+        if ($link !== '' && $id !== '' && $id !== null && !isset($row['link'])) {
+            $row['link'] = str_replace('{id}', rawurlencode((string)$id), $link);
+        }
+
+        return $row;
+    }
+
     // ------------------------------------------------------------- схема сайта
 
     /**
@@ -352,7 +637,7 @@ class Tools
         return [
             'name'        => 'get_site_schema',
             'title'       => 'Схема сайта',
-            'description' => 'Типы материалов с их полями и дерево разделов сайта. '
+            'description' => 'Типы материалов с их полями, дерево разделов и сущности модулей. '
                 . 'С него начинают работу: по схеме видно, какие поля пишут и какие значения принимают. '
                 . 'Данные сайта не меняет.',
             'inputSchema' => [
@@ -398,6 +683,8 @@ class Tools
             'cmsVersion'    => $schema['site']['cmsVersion'] ?? null,
             'materialTypes' => $types,
             'catalogs'      => $this->schemaCatalogs($schema['catalogs'] ?? [], $detailed),
+            // записи модулей: их нет среди материалов, и ядро их не описывает
+            'entities'      => self::entities(),
         ];
 
         if ($detailed) {

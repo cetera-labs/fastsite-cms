@@ -4,6 +4,7 @@ namespace Cetera\Tests\Smoke;
 use Cetera\Ai\Assistant;
 use Cetera\Ai\Provider;
 use Cetera\Application;
+use Cetera\Mcp\Tools;
 use Cetera\Tests\Support\Cms;
 use Cetera\User;
 use GuzzleHttp\Client;
@@ -682,6 +683,11 @@ final class AiAssistantTest extends TestCase
     public function testProviderSendsNoKeyWhenModelDoesNotNeedIt(): void
     {
         $history  = [];
+
+        // провайдер берёт ключ из настройки сайта: тест смотрит путь, где её не задавали,
+        // а не путь с пустым $config - иначе проверка зависит от .prefs разработчика
+        $this->pref(Provider::PREF_KEY, null);
+
         $provider = new Provider([
             'endpoint' => 'https://model.invalid/v1/chat/completions',
             'model'    => 'своя-модель',
@@ -786,6 +792,50 @@ final class AiAssistantTest extends TestCase
 
         $found = array_column((array) ($data['result']['materials'] ?? []), 'id');
         $this->assertContains($id, array_map('intval', $found), 'Команда модели нашла не тот список');
+    }
+
+    /**
+     * Сущность модуля попадает к модели тем же реестром, что и команды ядра: ассистент находит
+     * заказ по фразе редактора и отдаёт ссылку на его карточку. Правки в ядре для этого нет.
+     */
+    public function testModelFindsPluginEntity(): void
+    {
+        $this->enableAssistant();
+
+        $this->assertTrue(Tools::registerEntity('test', [
+            'name'        => 'test_order',
+            'title'       => 'Заказ',
+            'description' => 'Заказы тестового модуля: ищут по номеру или телефону.',
+            'search'      => ['fields' => ['номер', 'телефон']],
+            'link'        => '/admin/?page=test.orders&id={id}',
+        ], static fn (array $args): array => [
+            ['id' => 412, 'title' => 'Заказ №412', 'query' => $args['query'], 'state' => 2],
+        ]), 'Сущность теста не приняли: ' . json_encode(Tools::rejections(), JSON_UNESCAPED_UNICODE));
+
+        try {
+            $assistant = $this->assistant();
+
+            $this->assertArrayHasKey('test_order', $assistant->entities(), 'Ассистент не видит сущность модуля');
+            $this->assertContains('find_entities', array_column($assistant->tools(), 'name'),
+                'Команды поиска сущности нет среди команд ассистента');
+
+            $assistant->setProvider($this->provider([
+                $this->completion($this->named('find_entities', ['entity' => 'test_order', 'query' => '8 999 123-45-67'])),
+            ]));
+
+            $data = $assistant->ask('найди заказ по телефону 8 999 123-45-67');
+
+            $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - команда модели не исполнилась');
+            $this->assertSame('find_entities', $data['tool']);
+            $this->assertArrayNotHasKey('needs_confirm', $data, 'Читающую команду попросили подтвердить');
+            $this->assertSame('8 999 123-45-67', $data['result']['items'][0]['query'] ?? null, 'Поиск не дошёл до модуля');
+            $this->assertSame('/admin/?page=test.orders&id=412', $data['result']['items'][0]['link'] ?? null,
+                'Ссылки на карточку в ответе нет');
+        } finally {
+            Tools::unregisterEntity('test_order');
+        }
+
+        $this->assertArrayNotHasKey('test_order', Tools::entities(), 'Сущность теста осталась в реестре');
     }
 
     /** Записывающую команду модель проводит через тот же сухой прогон, что и команду вручную */

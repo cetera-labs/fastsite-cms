@@ -31,7 +31,12 @@ if (Ai\Assistant::enabled()) {
     switch ($action) {
         // список доступных команд - его показывает интерфейс и по нему сверяются тесты
         case 'tools':
-            $res = ['success' => true, 'commands' => $assistant->summary()];
+            $res = [
+                'success'  => true,
+                'commands' => $assistant->summary(),
+                // записи модулей вне материалов: их ищут командой find_entities
+                'entities' => array_values($assistant->entities()),
+            ];
             break;
 
         // что ждёт подтверждения после перезагрузки вкладки

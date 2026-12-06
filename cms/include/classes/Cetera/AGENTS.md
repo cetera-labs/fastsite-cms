@@ -32,10 +32,10 @@
 - Описание API: корневой `openapi.yaml` (OpenAPI 3.1) собирает `dev/gen-spec.php` по docblock'ам контроллеров
   `Api/` и примерам из `dev/spec-examples`; `GET /api/spec` отдаёт файл как есть.
 - MCP-сервер: `Mcp/RpcController.php` принимает JSON-RPC на `POST /mcp`, `Mcp/Protocol.php` держит
-  `initialize`/`ping`/`tools/list`/`tools/call`, `Mcp/Tools.php` описывает инструменты и ведёт реестр
-  инструментов плагинов (`register()`, `Application::registerMcpTool()`), вызывает контроллеры `Api/` внутри
-  процесса (`Mcp/Api.php`); `Mcp/Dev.php` — dev-инструменты по `mcp_dev_tools`. Транспорт без сессий и SSE (`GET` — 405,
-  уведомление — `202`), ошибка поля — `isError` в результате, не код JSON-RPC.
+  `initialize`/`ping`/`tools/list`/`tools/call`, `Mcp/Tools.php` описывает инструменты и ведёт реестры
+  плагинов — инструментов (`register()`, `Application::registerMcpTool()`) и сущностей вне материалов
+  (`registerEntity()`, `registerMcpEntity()`, ищут их общей командой `find_entities`); вызывает контроллеры `Api/`
+  внутри процесса (`Mcp/Api.php`); `Mcp/Dev.php` — dev-инструменты по `mcp_dev_tools`. Транспорт без сессий и SSE (`GET` — 405, уведомление — `202`), ошибка поля — `isError` в результате, не код JSON-RPC.
 - Карта сайта для моделей: `Llms/Generator.php` строит `/llms.txt` и `/llms-full.txt` из видимых разделов
   и опубликованных материалов текущего сервера, `Llms/Markdown.php` сводит html поля `text` в markdown.
   Маршруты — в `cms/fo.php` рядом с `robots.txt`: адрес открыт без токена, скрытые и черновики не идут; настройки `llms_*` — в `FAQ.txt`.
@@ -52,7 +52,7 @@
 - Пути — только из констант (`DOCROOT`, `WWWROOT`, `CMSROOT`, `CMS_DIR`, `THEME_DIR`), не строками.
 - Права проверяют `User::hasRight()`, `allowBackOffice()`, `allowAdmin()`, `allowCat()`, `Section::allowAccess()`; список правил — `manifests/rights.json`.
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`; изменил эндпоинт `Cetera\Api\*` — `sh dev/dev.sh spec`; расхождения ловят `ManifestsTest` и `ApiSpecTest`.
-- Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестра плагинов — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
+- Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестров плагинов (инструменты и сущности) — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
 - Правка `Llms/Generator.php` или `Llms/Markdown.php` — правят `docs/docs/developer-guide/api/llms-txt.md` и `FAQ.txt`; проверяет `tests/Smoke/LlmsTest.php`.
 - Правка `Ai/Assistant.php`, `Ai/Provider.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом).
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'` и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).

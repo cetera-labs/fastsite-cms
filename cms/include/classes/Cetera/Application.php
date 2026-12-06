@@ -1111,7 +1111,7 @@ class Application {
         }
 		foreach ($this->_plugins_loaded as $plugin) {
 			if (file_exists($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG)) {
-				// имя модуля нужно registerMcpTool(): инструмент обязан выйти под своим префиксом
+				// имя модуля нужно registerMcpTool() и registerMcpEntity(): инструмент обязан выйти под своим префиксом
 				$this->loading_plugin = $plugin->name;
 				try {
 					include($plugin->getPath().DIRECTORY_SEPARATOR.PLUGIN_CONFIG);
@@ -1173,6 +1173,24 @@ class Application {
 	public function registerMcpTool($config, $handler)
 	{
 		return \Cetera\Mcp\Tools::register((string)$this->loading_plugin, (array)$config, $handler);
+	}
+
+	/**
+	 * Добавляет сущность модуля в реестр MCP-сервера и ассистента.
+	 *
+	 * Зовут из config.php, когда у модуля есть записи вне материалов: заказы, платежи,
+	 * купоны. Такие объекты не описывает ObjectDefinition, поэтому ядро не знает ни как их
+	 * ищут, ни в каких состояниях они бывают. В описании задают search.fields, states и link
+	 * в админке, а обработчик возвращает найденные строки; вызывает его команда
+	 * find_entities. Правила приёма и причину отказа читают в Cetera\Mcp\Tools::registerEntity().
+	 *
+	 * @param array $config описание сущности
+	 * @param callable $handler обработчик поиска
+	 * @return bool принято ли описание
+	 */
+	public function registerMcpEntity($config, $handler)
+	{
+		return \Cetera\Mcp\Tools::registerEntity((string)$this->loading_plugin, (array)$config, $handler);
 	}
 	
 	public function getVersion()

@@ -5,6 +5,7 @@ use Cetera\Tests\Support\Cms;
 use Cetera\Mcp\Api;
 use Cetera\Mcp\Protocol;
 use Cetera\Mcp\Tools;
+use Cetera\User;
 use GuzzleHttp\Client;
 use PHPUnit\Framework\TestCase;
 
@@ -637,6 +638,113 @@ final class McpServerTest extends TestCase
         }
 
         $this->assertSame([], array_intersect_key(Tools::registered(), array_flip($names)), 'Инструменты теста остались в реестре');
+    }
+
+    /**
+     * Реестр сущностей: модуль объявляет запись, которой нет среди материалов, и её начинает
+     * показывать tools/list. Ищут её общей командой find_entities, а ссылка на карточку
+     * строит ядро. Описания без префикса модуля и без {id} в ссылке не принимают.
+     */
+    public function testPluginEntitiesJoinTheRegistry(): void
+    {
+        Cms::app();
+
+        $descriptor = static fn (string $name): array => [
+            'name'        => $name,
+            'title'       => 'Заказ',
+            'description' => 'Заказы тестового модуля: ищут по номеру, телефону или дате.',
+            'search'      => ['fields' => ['номер', 'телефон', 'дата'], 'example' => '8 999 123-45-67'],
+            'states'      => [1 => 'новый', 2 => 'оплачен'],
+            'link'        => '/admin/?page=test.orders&id={id}',
+        ];
+
+        $search = static fn (array $args): array => [[
+            'id' => 412, 'title' => 'Заказ №412', 'query' => $args['query'], 'state' => 2,
+        ]];
+
+        $protocol = new Protocol(new Tools());
+        $names = ['test_order', 'test_payment', 'test_boom'];
+
+        try {
+            $this->assertTrue(
+                Tools::registerEntity('test', $descriptor('test_order'), $search),
+                'Описание сущности не приняли: ' . json_encode(Tools::rejections(), JSON_UNESCAPED_UNICODE)
+            );
+
+            $tools = $protocol->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['body']['result']['tools'];
+            $byName = array_column($tools, null, 'name');
+
+            $this->assertArrayHasKey('find_entities', $byName, 'Команды поиска сущностей нет в tools/list');
+            $this->assertContains('test_order', $byName['find_entities']['inputSchema']['properties']['entity']['enum'] ?? []);
+            $this->assertStringContainsString(
+                'ищут по: номер, телефон, дата',
+                (string)($byName['find_entities']['description'] ?? ''),
+                'Модели не сказано, как называют такую запись'
+            );
+
+            $call = $this->rpcInProcess($protocol, 'find_entities', ['entity' => 'test_order', 'query' => '8 999 123-45-67']);
+
+            $this->assertFalse($call['isError'], json_encode($call, JSON_UNESCAPED_UNICODE));
+            $this->assertSame('8 999 123-45-67', $call['structuredContent']['items'][0]['query'] ?? null, 'Поиск не дошёл до модуля');
+            $this->assertSame(
+                '/admin/?page=test.orders&id=412',
+                (string)($call['structuredContent']['items'][0]['link'] ?? ''),
+                'Ссылка на карточку не подставлена'
+            );
+            $this->assertSame([1 => 'новый', 2 => 'оплачен'], $call['structuredContent']['states'] ?? null, 'Состояния не отданы');
+
+            // реестр читают get_site_schema и ассистент - обоим нужен один и тот же список
+            $this->assertSame('test', Tools::entities()['test_order']['plugin'] ?? null, 'Модуль себя не назвал');
+            $this->assertSame(
+                ['номер', 'телефон', 'дата'],
+                Tools::entities()['test_order']['search']['fields'] ?? null,
+                'Поля поиска пропали из описания'
+            );
+
+            $schema = (new Tools(User::getByLogin(getenv('DEV_ADMIN_LOGIN') ?: 'admin')))
+                ->call('get_site_schema', [])['structuredContent'] ?? [];
+            $this->assertArrayHasKey('test_order', $schema['entities'] ?? [], 'В get_site_schema сущности нет');
+
+            // имя общей команды не отдадут ни инструменту, ни сущности
+            $this->assertFalse(Tools::register('find', ['name' => 'find_entities', 'description' => 'дубль', 'inputSchema' => ['type' => 'object']], $search));
+            $this->assertStringContainsString('занято', (string)(Tools::rejections()['find_entities'] ?? ''));
+
+            // имя без префикса модуля
+            $this->assertFalse(Tools::registerEntity('test', $descriptor('order'), $search));
+            $this->assertStringContainsString('префикса', (string)(Tools::rejections()['order'] ?? ''));
+
+            // ссылка чужого сайта или без {id} не проходит: по ней редактор попадёт не туда
+            $foreign = $descriptor('test_payment');
+            $foreign['link'] = 'https://other.example/order?id=1';
+            $this->assertFalse(Tools::registerEntity('test', $foreign, $search));
+            $this->assertStringContainsString('{id}', (string)(Tools::rejections()['test_payment'] ?? ''));
+
+            // сущность без полей поиска: модель не скажет, чем её называют
+            $blind = $descriptor('test_blind');
+            $blind['search'] = [];
+            $this->assertFalse(Tools::registerEntity('test', $blind, $search));
+            $this->assertStringContainsString('search.fields', (string)(Tools::rejections()['test_blind'] ?? ''));
+
+            // сбой обработчика - ошибка инструмента, а не код JSON-RPC
+            Tools::registerEntity('test', $descriptor('test_boom'), static function (): array {
+                throw new \Exception('модуль не нашёл таблицу');
+            });
+            $boom = $this->rpcInProcess($protocol, 'find_entities', ['entity' => 'test_boom', 'query' => '412']);
+
+            $this->assertTrue($boom['isError'], 'Сбой модуля прошёл как успех');
+            $this->assertStringContainsString('модуль не нашёл таблицу', (string)($boom['content'][0]['text'] ?? ''));
+        } finally {
+            foreach (array_merge($names, ['test_blind']) as $name) {
+                Tools::unregisterEntity($name);
+            }
+        }
+
+        $this->assertSame([], array_intersect_key(Tools::entities(), array_flip($names)), 'Сущности теста остались в реестре');
+
+        $tools = $protocol->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['body']['result']['tools'];
+        $byName = array_column($tools, null, 'name');
+        $this->assertNotContains('test_order', $byName['find_entities']['inputSchema']['properties']['entity']['enum'] ?? [],
+            'Снятую сущность реестр всё ещё показывает');
     }
 
     /**
