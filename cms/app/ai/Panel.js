@@ -16,7 +16,7 @@
 Ext.define('Cetera.ai.Panel', {
     extend: 'Ext.panel.Panel',
 
-    title: _('Ассистент админки'),
+    title: _('AI ассистент'),
     cls: 'ai-panel',
     layout: 'border',
     border: false,

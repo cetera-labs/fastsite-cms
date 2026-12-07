@@ -2718,8 +2718,8 @@ msgid "Вы были успешно зарегистрированы!"
 msgstr "You have been successfully registered!"
 
 #: app/ai/Panel.js:19
-msgid "Ассистент админки"
-msgstr "Admin assistant"
+msgid "AI ассистент"
+msgstr "AI assistant"
 
 #: app/ai/Panel.js:54
 msgid "Например: снять с публикации новость про выставку"

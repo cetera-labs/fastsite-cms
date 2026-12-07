@@ -2535,7 +2535,7 @@ msgid "Вы были успешно зарегистрированы!"
 msgstr ""
 
 #: app/ai/Panel.js:19
-msgid "Ассистент админки"
+msgid "AI ассистент"
 msgstr ""
 
 #: app/ai/Panel.js:54
