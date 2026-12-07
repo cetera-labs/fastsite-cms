@@ -75,6 +75,7 @@ Ext.define('Cetera.ai.Panel', {
             region: 'south',
             border: false,
             cls: 'ai-input',
+            bodyStyle: 'background: none',
             bodyPadding: '6 10 10 10',
             layout: { type: 'hbox', align: 'stretch' },
             items: [this.phrase, this.askBtn]

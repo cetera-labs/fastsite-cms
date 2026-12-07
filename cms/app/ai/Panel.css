@@ -71,14 +71,9 @@
     text-decoration: underline;
 }
 
+/* полосу ввода красит стандартный фон панели, здесь только разделитель */
 .ai-panel .ai-input {
-    border-top: 1px solid #e0e0e0;
-    background: #f6f6f6;
-}
-
-/* тело панели красит тема, без него снизу видна белая полоса */
-.ai-panel .ai-input .x-panel-body {
-    background: #f6f6f6;
+    border-top: 1px solid buttonface;
 }
 
 .ai-panel .ai-input textarea {
