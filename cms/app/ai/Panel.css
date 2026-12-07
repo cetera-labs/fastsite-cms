@@ -14,9 +14,10 @@
     padding: 7px 10px;
     border: 1px solid buttonface;
     background: #efffef;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
     font-size: 12px;
     line-height: 16px;
-    word-wrap: break-word;
 }
 
 .ai-msg.ai-user {
@@ -32,13 +33,15 @@
     background: #ffefef;
 }
 
-.ai-msg.ai-intro .ai-msg-inner,
-.ai-msg.ai-wait .ai-msg-inner {
+.ai-msg.ai-intro .ai-msg-inner {
     background: #f6f6f6;
 }
 
-.ai-msg.ai-wait .ai-msg-inner {
+/* строка ожидания: только текст, без рамки и фона, её снимают вместе с ответом */
+.ai-panel .ai-thinking {
+    padding: 0 0 8px;
     color: #777;
+    font-size: 12px;
 }
 
 .ai-actions {
@@ -56,6 +59,10 @@
     background: #f6f6f6;
     font-size: 11px;
     white-space: pre-wrap;
+    /* строка команды без пробелов: иначе она шире панели и история уезжает вбок */
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
 }
 
 .ai-wait {

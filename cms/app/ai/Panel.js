@@ -77,7 +77,7 @@ Ext.define('Cetera.ai.Panel', {
             border: false,
             cls: 'ai-input',
             bodyStyle: 'background: none',
-            bodyPadding: '6 10 10 10',
+            bodyPadding: '5',
             layout: { type: 'hbox', align: 'stretch' },
             items: [this.phrase, this.askBtn]
         });
@@ -148,7 +148,7 @@ Ext.define('Cetera.ai.Panel', {
         var me = this;
 
         this.setBusy(true);
-        this.addMsg(_('Ассистент думает…'), 'ai-wait');
+        this.addWait();
 
         Ext.Ajax.request({
             url: Config.ai.entry,
@@ -157,10 +157,12 @@ Ext.define('Cetera.ai.Panel', {
                 var d = false;
                 try { d = Ext.decode(r.responseText); } catch (e) { d = false; }
                 me.setBusy(false);
+                me.removeWait();
                 done.call(me, d && typeof d === 'object' ? d : { success: false, message: _('Админка не ответила') });
             },
             failure: function() {
                 me.setBusy(false);
+                me.removeWait();
                 done.call(me, { success: false, message: _('Админка не ответила') });
             }
         });
@@ -227,6 +229,22 @@ Ext.define('Cetera.ai.Panel', {
             html: '<div class="ai-msg-inner">' + this.encode(text) + '</div>'
         }));
         this.scrollBottom();
+    },
+
+    /** Строка ожидания: текст без рамки и фона, его снимают, когда придёт ответ */
+    addWait: function() {
+        this.waitMsg = Ext.create('Ext.Component', {
+            cls: 'ai-thinking',
+            html: this.encode(_('Ассистент думает…'))
+        });
+        this.history.add(this.waitMsg);
+        this.scrollBottom();
+    },
+
+    removeWait: function() {
+        if (!this.waitMsg) return;
+        this.history.remove(this.waitMsg);
+        this.waitMsg = null;
     },
 
     /** Готовый HTML: собирают только свои функции, чужие значения внутри закодированы */
