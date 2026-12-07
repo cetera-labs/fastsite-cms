@@ -242,9 +242,11 @@ class Protocol
     {
         $text = 'Контент сайта правят только инструментами: сначала get_site_schema, '
             . 'затем find_materials или list_sections, и после этого create_material, update_material, '
-            . 'copy_material, move_section. '
+            . 'copy_material. Раздел создают (create_section), переименовывают (rename_section), '
+            . 'переносят (move_section) и удаляют (delete_section) тоже инструментами. '
             . 'Значения полей принимаются те, что схема объявила writable. '
             . 'Перед записью проверьте намерение тем же вызовом с dry_run=1: ответ покажет, что изменится. '
+            . 'Удаление раздела необратимо: его ответ называет список will_delete - всё, что уйдёт вместе с ним. '
             . 'Ошибку поля инструмент возвращает со списком полей - исправьте значение и повторите вызов.';
 
         $entities = array_keys(Tools::entities());

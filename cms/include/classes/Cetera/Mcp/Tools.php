@@ -10,13 +10,14 @@
 namespace Cetera\Mcp;
 
 use Cetera\Api\CatalogController;
+use Cetera\Api\Content;
 use Cetera\Api\MaterialController;
 use Cetera\Api\StructureController;
 use Cetera\Application;
 use Cetera\User;
 
 /**
- * Десять инструментов для работы с контентом сайта.
+ * Тринадцать инструментов для работы с контентом сайта.
  *
  * Каждый вызывает то же действие REST API, что открыто по адресу /api: проверку значений
  * по схеме типа, полномочия на раздел, dry_run и запись в журнал аудита делает
@@ -48,7 +49,8 @@ class Tools
     /** Инструменты ядра: их имена заняты и не достанутся плагину */
     private const CORE_NAMES = [
         'get_site_schema', 'list_sections', 'find_materials', 'get_material',
-        'create_material', 'update_material', 'copy_material', 'move_section',
+        'create_material', 'update_material', 'copy_material',
+        'create_section', 'rename_section', 'move_section', 'delete_section',
         'get_widget_docs', 'render_widget',
     ];
 
@@ -104,7 +106,10 @@ class Tools
             $this->createTool(),
             $this->updateTool(),
             $this->copyTool(),
+            $this->createSectionTool(),
+            $this->renameSectionTool(),
             $this->moveTool(),
+            $this->deleteSectionTool(),
             $this->widgetDocsTool(),
             $this->renderTool(),
         ];
@@ -191,7 +196,10 @@ class Tools
             'create_material' => $this->write($args, 'create'),
             'update_material' => $this->write($args, 'update'),
             'copy_material'   => $this->copyMaterial($args),
+            'create_section'  => $this->createSection($args),
+            'rename_section'  => $this->renameSection($args),
             'move_section'    => $this->moveSection($args),
+            'delete_section'  => $this->deleteSection($args),
             'get_widget_docs' => $this->widgetDocs($args),
             'render_widget'   => $this->renderWidget($args),
             default           => self::failure('Инструмент "'.$name.'" не выполняется на сервере'),
@@ -1012,6 +1020,308 @@ class Tools
                 'changes' => $body['changes'] ?? null,
             ], static fn($v) => $v !== null && $v !== []);
         });
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function createSectionTool(): array
+    {
+        return [
+            'name'        => 'create_section',
+            'title'       => 'Создать раздел',
+            'description' => 'Создаёт раздел внутри сервера или другого раздела: адрес раздела строит ядро. '
+                . 'Тип материалов берут у родителя, а если у родителя он не задан - команда спрашивает тип. '
+                . 'Поля раздела кладут в fields значениями из get_site_schema. С dry_run=1 отвечает, что '
+                . 'появится, и не пишет. Сервер сайта этой командой не создают.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'parent' => [
+                        'type'        => ['string', 'integer'],
+                        'description' => 'Где создать раздел: id сервера или раздела либо путь от корня '
+                            . '("default/news", как в адресе сайта).',
+                    ],
+                    'name'   => ['type' => 'string', 'description' => 'Название раздела: его видят в меню и в админке'],
+                    'alias'  => [
+                        'type'        => 'string',
+                        'description' => 'Часть адреса на сайте: латинские буквы, цифры, дефис, '
+                            . 'подчёркивание и точка',
+                    ],
+                    'type'   => ['type' => 'string', 'description' => self::TYPE_HINT],
+                    'fields' => [
+                        'type'        => 'object',
+                        'description' => 'Поля раздела из get_site_schema (например meta_title). '
+                            . 'Название, alias, тип и служебные колонки сюда не кладут.',
+                        'additionalProperties' => true,
+                    ],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['parent', 'name', 'alias'],
+                'additionalProperties' => false,
+            ],
+            // второй вызов создаст ещё один раздел с тем же названием: адрес будет занят, и
+            // результат выйдет другим
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => false],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function createSection(array $args): array
+    {
+        if (empty($args['parent'])) {
+            return self::failure('Нужно указать parent: id сервера или раздела либо путь от корня');
+        }
+
+        if (trim((string)($args['name'] ?? '')) === '') {
+            return self::failure('Нужно указать name: название раздела');
+        }
+
+        if (trim((string)($args['alias'] ?? '')) === '') {
+            return self::failure('Нужно указать alias: часть адреса раздела на сайте');
+        }
+
+        $fields = isset($args['fields']) && is_array($args['fields']) ? $args['fields'] : [];
+
+        $params = array_merge($fields, self::only($args, ['parent', 'name', 'alias', 'dry_run']));
+
+        // колонку типа в API зовут typ, а аргумент команды называется так же, как у материалов
+        if (isset($args['type']) && (string)$args['type'] !== '') {
+            $params['typ'] = $args['type'];
+        }
+
+        $answer = $this->api->call(CatalogController::class, 'create', $params);
+
+        if (!self::succeeded($answer)) {
+            return self::retyped($answer);
+        }
+
+        $body = $answer['body'];
+
+        return self::result(array_filter([
+            'success'     => $body['success'] ?? true,
+            'dry_run'     => $body['dry_run'] ?? null,
+            'message'     => $body['message'] ?? null,
+            'will_create' => $body['will_create'] ?? null,
+            'section'     => isset($body['data']) ? self::section($body['data']) : null,
+            'parent'      => $body['parent'] ?? null,
+            'changes'     => self::creating((array)($body['will_create'] ?? [])) ?: null,
+        ], static fn($v) => $v !== null && $v !== []));
+    }
+
+    /**
+     * Ошибку правки раздела отвечают под именем колонки (typ), а команду просят называть тип
+     * как у материалов: иначе модель правит аргумент, которого ей не присылали.
+     *
+     * @param array $answer ответ контроллера
+     * @return array
+     */
+    private static function retyped(array $answer): array
+    {
+        $body   = (array)($answer['body'] ?? []);
+        $errors = (array)($body['errors'] ?? []);
+
+        if (!isset($errors['typ'])) {
+            return self::answered($answer);
+        }
+
+        $errors['type'] = $errors['typ'];
+        unset($errors['typ']);
+
+        return self::failure(
+            (string)($body['error']['message'] ?? $body['message'] ?? 'Запрос не прошёл (HTTP '.(int)($answer['status'] ?? 0).')'),
+            $errors
+        );
+    }
+
+    /**
+     * Что появится в новом разделе: те же пары «было -> станет», что показывают остальные
+     * записывающие команды. У новой записи «было» пустое.
+     *
+     * @param array $will свойства раздела из ответа dry_run
+     * @return array
+     */
+    private static function creating(array $will): array
+    {
+        // эти колонки описывают следующие две строки или не описывают раздел вовсе
+        $service = ['link', 'server', 'autoalias', 'autoalias_type', 'typ'];
+        $changes = [];
+
+        foreach (['name' => 'Название', 'alias' => 'Alias'] as $field => $title) {
+            if (isset($will[$field]) && $will[$field] !== '') {
+                $changes[] = ['field' => $field, 'title' => $title, 'from' => null, 'to' => $will[$field]];
+            }
+        }
+
+        if (isset($will['typ'])) {
+            $changes[] = [
+                'field' => 'type',
+                'title' => 'Тип материалов',
+                'from'  => null,
+                'to'    => Content::typeAlias((int)$will['typ']) ?: $will['typ'],
+            ];
+        }
+
+        foreach ($will as $field => $value) {
+            if (in_array($field, $service, true) || is_array($value) || (string)$value === '') {
+                continue;
+            }
+
+            $changes[] = ['field' => (string)$field, 'title' => (string)$field, 'from' => null, 'to' => $value];
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function renameSectionTool(): array
+    {
+        return [
+            'name'        => 'rename_section',
+            'title'       => 'Переименовать раздел',
+            'description' => 'Меняет название раздела. Присылают только его: alias, шаблон, тип материалов '
+                . 'и скрытие раздела этой командой не правят - адреса разделов меняет перенос (move_section), '
+                . 'остальное делает администратор. С dry_run=1 отвечает парой «было -> станет».',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'     => ['type' => ['string', 'integer'], 'description' => self::CATALOG_HINT],
+                    'name'   => ['type' => 'string', 'description' => 'Как назвать раздел'],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать изменения'],
+                ],
+                'required' => ['id', 'name'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function renameSection(array $args): array
+    {
+        if (empty($args['id'])) {
+            return self::failure('Нужно указать id раздела: его номер или путь от корня');
+        }
+
+        if (trim((string)($args['name'] ?? '')) === '') {
+            return self::failure('Нужно указать name: новое название раздела');
+        }
+
+        // только название: правка alias и скрытия одной командой с переименованием превратила
+        // бы «назови иначе» в перезапись раздела
+        $answer = $this->api->call(CatalogController::class, 'update', self::only($args, ['id', 'name', 'dry_run']));
+
+        return self::answered($answer, static function (array $body): array {
+            return array_filter([
+                'success' => $body['success'] ?? true,
+                'dry_run' => $body['dry_run'] ?? null,
+                'message' => $body['message'] ?? null,
+                'section' => isset($body['data']) ? self::section($body['data']) : null,
+                'changes' => $body['changes'] ?? null,
+            ], static fn($v) => $v !== null && $v !== []);
+        });
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function deleteSectionTool(): array
+    {
+        return [
+            'name'        => 'delete_section',
+            'title'       => 'Удалить раздел',
+            'description' => 'Удаляет раздел вместе с его подразделами, материалами в них, правами групп '
+                . 'и ссылками на раздел. Удаление необратимо: ответ начинается со списка will_delete - что '
+                . 'уйдёт вместе с разделом, - и ассистент сначала показывает его и спрашивает подтверждение. '
+                . 'Сервер сайта и корневой раздел этой командой не удаляют.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'id'      => ['type' => ['string', 'integer'], 'description' => self::CATALOG_HINT],
+                    'dry_run' => ['type' => 'boolean', 'description' => '1 - только показать, что будет удалено'],
+                ],
+                'required' => ['id'],
+                'additionalProperties' => false,
+            ],
+            // удаление необратимо, и повторить его тем же результатом нельзя: раздела уже нет
+            'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false],
+        ];
+    }
+
+    /**
+     * @param array $args
+     * @return array
+     */
+    private function deleteSection(array $args): array
+    {
+        if (empty($args['id'])) {
+            return self::failure('Нужно указать id раздела: его номер или путь от корня');
+        }
+
+        $answer = $this->api->call(CatalogController::class, 'delete', self::only($args, ['id', 'dry_run']));
+
+        return self::answered($answer, static function (array $body): array {
+            // список того, что уйдёт, ставят первым: по нему судят о цене удаления
+            $will = (array)($body['will_delete'] ?? $body['removed'] ?? []);
+
+            return array_filter([
+                'will_delete' => $will ?: null,
+                'changes'     => self::deleting($will) ?: null,
+                'dry_run'     => $body['dry_run'] ?? null,
+                'deleted'     => $body['deleted'] ?? null,
+                'message'     => $body['message'] ?? null,
+                'success'     => $body['success'] ?? true,
+            ], static fn($v) => $v !== null && $v !== []);
+        });
+    }
+
+    /**
+     * Удаление раздела строками «было -> станет»: подтверждение показывают таблицей изменений,
+     * а рядом оставляют список will_delete с адресами и числом записей.
+     *
+     * @param array $will что уйдёт вместе с разделом
+     * @return array
+     */
+    private static function deleting(array $will): array
+    {
+        $changes = [];
+
+        foreach ($will as $row) {
+            $row    = (array)$row;
+            $gone   = [];
+            $counts = (int)($row['materials'] ?? 0);
+            $drafts = (int)($row['drafts'] ?? 0);
+            $subs   = (int)($row['subsections'] ?? 0);
+
+            if ($counts > 0) {
+                $gone[] = 'материалов: ' . $counts;
+            }
+
+            if ($drafts > 0) {
+                $gone[] = 'из них черновиков: ' . $drafts;
+            }
+
+            if ($subs > 0) {
+                $gone[] = 'подразделов: ' . $subs;
+            }
+
+            $changes[] = [
+                'field' => 'section:' . (int)($row['id'] ?? 0),
+                'title' => (string)($row['name'] ?? ''),
+                'from'  => (string)($row['url'] ?? ''),
+                'to'    => $gone ? 'удалён (' . implode(', ', $gone) . ')' : 'удалён',
+            ];
+        }
+
+        return $changes;
     }
 
     // ------------------------------------------------------------ материалы

@@ -27,7 +27,8 @@ final class McpServerTest extends TestCase
     /** Инструменты, которые сервер показывает всегда */
     private const CORE_TOOLS = [
         'get_site_schema', 'list_sections', 'find_materials', 'get_material',
-        'create_material', 'update_material', 'copy_material', 'move_section',
+        'create_material', 'update_material', 'copy_material',
+        'create_section', 'rename_section', 'move_section', 'delete_section',
         'get_widget_docs', 'render_widget',
     ];
 
@@ -252,9 +253,19 @@ final class McpServerTest extends TestCase
         $this->assertSame(['catalog', 'fields'], $byName['create_material']['inputSchema']['required'] ?? []);
         $this->assertSame(['id'], $byName['update_material']['inputSchema']['required'] ?? []);
         $this->assertSame(['id', 'catalog'], $byName['copy_material']['inputSchema']['required'] ?? []);
+        $this->assertSame(['parent', 'name', 'alias'], $byName['create_section']['inputSchema']['required'] ?? []);
+        $this->assertSame(['id', 'name'], $byName['rename_section']['inputSchema']['required'] ?? []);
+        $this->assertSame(['id'], $byName['delete_section']['inputSchema']['required'] ?? []);
         $this->assertArrayHasKey('q', $byName['find_materials']['inputSchema']['properties'] ?? []);
         $this->assertArrayHasKey('dry_run', $byName['create_material']['inputSchema']['properties'] ?? []);
         $this->assertArrayHasKey('dry_run', $byName['copy_material']['inputSchema']['properties'] ?? []);
+        $this->assertArrayHasKey('dry_run', $byName['delete_section']['inputSchema']['properties'] ?? []);
+
+        // удаление раздела обратимо быть не может: по аннотации ассистент и просит подтверждение
+        $this->assertTrue($byName['delete_section']['annotations']['destructiveHint'] ?? null,
+            'Удаление раздела не помечено разрушающей командой');
+        $this->assertFalse($byName['rename_section']['annotations']['readOnlyHint'] ?? true,
+            'Переименование раздела сочли читающей командой');
     }
 
     /**
@@ -525,6 +536,126 @@ final class McpServerTest extends TestCase
 
         $this->assertTrue($result['isError'], 'Перенос в собственное поддерев прошёл: ' . $text);
         $this->assertNotEmpty($result['structuredContent']['error'] ?? null, $text);
+    }
+
+    /**
+     * Разделы правят те же контроллеры, что и REST: создать, переименовать и удалить. Сухой
+     * прогон ничего не пишет, удаление обязано назвать всё поддерево, которое уйдёт с разделом,
+     * а сервер сайта и чужой тип материалов не пройти.
+     */
+    public function testSectionCommandsCreateRenameDelete(): void
+    {
+        $before = $this->countRows('dir_data');
+        $alias  = 'sect-' . substr(md5(uniqid('', true)), 0, 8);
+
+        // название и alias спрашивают на шаге инструмента: до записи дело не доходит
+        [$result, $text] = $this->tool('create_section', ['parent' => $this->server(), 'name' => 'Без alias']);
+
+        $this->assertTrue($result['isError'], 'Раздел без alias создали: ' . $text);
+        $this->assertStringContainsString('alias', (string)($result['structuredContent']['error'] ?? ''), $text);
+
+        [$result, $text] = $this->tool('create_section', [
+            'parent' => $this->server(), 'name' => 'Ошибка типа', 'alias' => $alias . '-bad', 'type' => 'NoSuchType',
+        ]);
+
+        $this->assertTrue($result['isError'], 'Раздел с неизвестным типом создали: ' . $text);
+        $this->assertArrayHasKey('type', (array)($result['structuredContent']['errors'] ?? []),
+            'Ошибку типа назвали колонкой typ, а не аргументом команды: ' . $text);
+        $this->assertSame($before, $this->countRows('dir_data'), 'Неисполнившаяся команда создала раздел');
+
+        [$result, $text] = $this->tool('create_section', [
+            'parent' => $this->server(),
+            'name'   => 'Раздел команд',
+            'alias'  => $alias,
+            'type'   => 'materials',
+            'fields' => ['meta_title' => 'Мета нового раздела'],
+            'dry_run' => 1,
+        ]);
+
+        $this->assertFalse($result['isError'], $text);
+        $dry     = (array)$result['structuredContent'];
+        $changes = array_column((array)($dry['changes'] ?? []), null, 'field');
+
+        $this->assertTrue($dry['dry_run'] ?? null, 'dry_run не отмечен: ' . $text);
+        $this->assertArrayHasKey('name', $changes, 'Пара «было -> станет» неполная: ' . $text);
+        $this->assertSame('Раздел команд', $dry['will_create']['name'] ?? null, 'Что появится - не названо: ' . $text);
+        $this->assertSame('materials', $changes['type']['to'] ?? null, 'Тип материалов не назван alias: ' . $text);
+        $this->assertSame($before, $this->countRows('dir_data'), 'dry_run создания добавил строку в dir_data');
+
+        [$result, $text] = $this->tool('create_section', [
+            'parent' => $this->server(),
+            'name'   => 'Раздел команд',
+            'alias'  => $alias,
+            'type'   => 'materials',
+            'fields' => ['meta_title' => 'Мета нового раздела'],
+        ]);
+
+        $this->assertFalse($result['isError'], $text);
+        $section = (array)($result['structuredContent']['section'] ?? []);
+        $id      = (int)($section['id'] ?? 0);
+
+        $this->assertGreaterThan(0, $id, 'Раздел ответил без id: ' . $text);
+        $this->created[] = $id;
+        $this->assertSame('/' . $alias . '/', (string)($section['url'] ?? ''), 'Адрес нового раздела не верен: ' . $text);
+        $this->assertStringStartsWith('catalog:', (string)($section['bo_url'] ?? ''), 'Ссылки в админке раздел не несёт: ' . $text);
+        $this->assertSame($before + 1, $this->countRows('dir_data'), 'Раздел не создан: ' . $text);
+
+        // тип унаследован у родителя: его можно не называть
+        [$result, $text] = $this->tool('create_section', ['parent' => $id, 'name' => 'Подраздел', 'alias' => $alias . '-sub']);
+
+        $this->assertFalse($result['isError'], $text);
+        $sub = (array)($result['structuredContent']['section'] ?? []);
+        $this->assertSame('materials', $sub['material_type'] ?? null, 'Подраздел не унаследовал тип: ' . $text);
+        $this->assertSame($before + 2, $this->countRows('dir_data'), $text);
+
+        [$result, $text] = $this->tool('rename_section', ['id' => $id, 'name' => 'Название из отчёта', 'dry_run' => 1]);
+
+        $this->assertFalse($result['isError'], $text);
+        $renamed = array_column((array)$result['structuredContent']['changes'] ?? [], null, 'field');
+
+        $this->assertTrue($result['structuredContent']['dry_run'] ?? null, $text);
+        $this->assertSame('Раздел команд', $renamed['name']['from'] ?? null, 'Прежнего названия не показали: ' . $text);
+        $this->assertSame('Название из отчёта', $renamed['name']['to'] ?? null, $text);
+        $this->assertArrayHasKey('section', (array)$result['structuredContent'], 'Раздел в ответе не назван: ' . $text);
+
+        // alias правка не трогает: он остаётся адресом раздела
+        [$result, $text] = $this->tool('rename_section', ['id' => $alias, 'name' => 'Переименованный раздел']);
+
+        $this->assertFalse($result['isError'], $text);
+        $section = (array)($result['structuredContent']['section'] ?? []);
+        $this->assertSame('Переименованный раздел', $section['name'] ?? null, 'Раздел не переименован: ' . $text);
+        $this->assertSame($alias, $section['alias'] ?? null, 'Переименование задело alias: ' . $text);
+        $this->assertSame($before + 2, $this->countRows('dir_data'), 'Переименование добавило раздел');
+
+        [$result, $text] = $this->tool('delete_section', ['id' => $id, 'dry_run' => 1]);
+
+        $this->assertFalse($result['isError'], $text);
+        $dry  = (array)$result['structuredContent'];
+        $will = (array)($dry['will_delete'] ?? []);
+
+        $this->assertCount(2, $will, 'Удаление назвало не всё поддерево: ' . $text);
+        $this->assertSame($id, (int)($will[0]['id'] ?? 0), $text);
+        $this->assertSame('Переименованный раздел', (string)($will[0]['name'] ?? ''), 'Удаление назвало не тот раздел: ' . $text);
+        $this->assertArrayHasKey('materials', $will[0], 'Списка материалов в списке удаления нет: ' . $text);
+        $this->assertCount(2, (array)($dry['changes'] ?? []), 'Подтверждение не показывает, что уйдёт: ' . $text);
+        $this->assertStringStartsWith('удал', (string)($dry['changes'][0]['to'] ?? ''), 'Что уйдёт - не названо словами: ' . $text);
+        $this->assertTrue($dry['dry_run'] ?? null, $text);
+        $this->assertSame($before + 2, $this->countRows('dir_data'), 'dry_run удаления снял раздел');
+
+        [$result, $text] = $this->tool('delete_section', ['id' => $id]);
+
+        $this->assertFalse($result['isError'], $text);
+        $deleted = (array)$result['structuredContent'];
+        $this->assertSame($id, (int)($deleted['deleted'] ?? 0), 'Удалённый раздел не назвал себя: ' . $text);
+        $this->assertCount(2, (array)($deleted['will_delete'] ?? []), 'Удаление не перечислило, что ушло: ' . $text);
+        $this->assertSame($before, $this->countRows('dir_data'), 'Раздел остался в таблице: ' . $text);
+        $this->created = array_values(array_diff($this->created, [$id]));
+
+        // сервер сайта и корень раздела через команду удаления недоступны
+        [$result, $text] = $this->tool('delete_section', ['id' => $this->server()]);
+
+        $this->assertTrue($result['isError'], 'Сервер сайта удалили командой раздела: ' . $text);
+        $this->assertStringContainsString('администратор', (string)($result['structuredContent']['error'] ?? ''), $text);
     }
 
     public function testWidgetTools(): void

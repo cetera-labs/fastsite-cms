@@ -367,6 +367,12 @@ final class AiAssistantTest extends TestCase
         return (int) Cms::app()->getConn()->fetchOne('SELECT COUNT(*) FROM materials');
     }
 
+    /** Сколько разделов на сайте: сухой прогон не обязан снять или добавить ни одного */
+    private function countSections(): int
+    {
+        return (int) Cms::app()->getConn()->fetchOne('SELECT COUNT(*) FROM dir_data');
+    }
+
     protected function tearDown(): void
     {
         foreach (array_reverse($this->sections) as $id) {
@@ -532,6 +538,95 @@ final class AiAssistantTest extends TestCase
         $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённое копирование не исполнилось');
         $this->assertStringEndsWith('_copy', (string) ($data['result']['material']['alias'] ?? ''), 'Копия записана под другим адресом');
         $this->assertSame($before + 1, $this->countMaterials(), 'После подтверждения копии нет');
+    }
+
+    /**
+     * Создание раздела — та же команда, что просила модель вместо материала: ассистент
+     * показывает сухой прогон, а раздел пишет только после подтверждения.
+     */
+    public function testCreateSectionWaitsForConfirmation(): void
+    {
+        $this->enableAssistant();
+        $this->editorJar();
+
+        $alias  = 'ai' . substr(md5(uniqid('', true)), 0, 8);
+        $before = $this->countSections();
+
+        $data = $this->command('create_section', [
+            'parent' => $this->server(),
+            'name'   => 'Раздел из задания',
+            'alias'  => $alias,
+            'type'   => 'materials',
+        ]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - команда не прошла проверку');
+        $this->assertTrue($data['needs_confirm'], 'Создание раздела не попросили подтвердить');
+        $this->assertTrue($data['dry_run'], 'В ответе нет отметки сухого прогона');
+
+        $changes = array_column((array) ($data['changes'] ?? []), null, 'field');
+
+        $this->assertArrayHasKey('name', $changes, 'Раздел без записи не показан: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
+        $this->assertSame('materials', $changes['type']['to'] ?? null, 'Тип материалов в подтверждении не назван');
+        $this->assertSame($before, $this->countSections(), 'Сухой прогон создал раздел');
+
+        $pending = $this->bo(['action' => 'pending']);
+
+        $this->assertSame('create_section', $pending['pending']['tool'], 'В сеанс не легло создание раздела');
+        $this->assertSame($alias, $pending['pending']['args']['alias'] ?? null);
+
+        $data = $this->bo(['action' => 'confirm']);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённый раздел не создан');
+        $this->assertSame($alias, (string) ($data['result']['section']['alias'] ?? ''), 'Раздел создан под другим адресом');
+        $this->assertStringStartsWith('catalog:', (string) ($data['target']['bo_url'] ?? ''), 'Подтверждённый раздел не привёл в админку');
+        $this->assertSame($before + 1, $this->countSections(), 'После подтверждения раздела нет');
+
+        $this->sections[] = (int) $data['result']['section']['id'];
+    }
+
+    /**
+     * Удаление раздела необратимо: без подтверждения ассистент не снимает ни строки, а в
+     * сухом прогоне показывает всё поддерево, которое уйдёт вместе с разделом.
+     */
+    public function testDeleteSectionWaitsForConfirmation(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        [, $stored] = $this->apiGet('/api/material/get?id=' . $id);
+        $section = (int) $stored['data']['catalog']['id'];
+
+        $dirs      = $this->countSections();
+        $materials = $this->countMaterials();
+
+        $data = $this->command('delete_section', ['id' => $section]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - команда не прошла проверку');
+        $this->assertTrue($data['needs_confirm'], 'Удаление раздела не попросили подтвердить');
+        $this->assertTrue($data['dry_run'], 'В ответе нет отметки сухого прогона');
+
+        $will = (array) ($data['result']['will_delete'] ?? []);
+
+        $this->assertNotEmpty($will, 'Удаление не назвало, что уйдёт: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
+        $this->assertSame($section, (int) ($will[0]['id'] ?? 0), 'Список удаления начался не с раздела');
+        $this->assertGreaterThanOrEqual(1, (int) ($will[0]['materials'] ?? 0), 'Материал раздела в списке удаления пропал');
+        $this->assertNotEmpty($data['changes'], 'Подтверждение не показало таблицу изменений');
+
+        $this->assertSame($dirs, $this->countSections(), 'Сухой прогон удаления снял раздел');
+        $this->assertSame($materials, $this->countMaterials(), 'Сухой прогон удаления снял материал');
+
+        $pending = $this->bo(['action' => 'pending']);
+
+        $this->assertSame('delete_section', $pending['pending']['tool'], 'В сеанс не легло удаление раздела');
+
+        $data = $this->bo(['action' => 'confirm']);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённое удаление не исполнилось');
+        $this->assertSame($section, (int) ($data['result']['deleted'] ?? 0), 'Удаление не назвало раздел');
+        $this->assertSame($dirs - 1, $this->countSections(), 'Раздел остался в таблице после подтверждения');
+        $this->assertSame($materials - 1, $this->countMaterials(), 'Материал раздела пережил подтверждение');
+
+        $this->sections = array_values(array_diff($this->sections, [$section]));
     }
 
     /** Подтверждение исполняет то, что лежит в сеансе, и помечает правку в журнале */

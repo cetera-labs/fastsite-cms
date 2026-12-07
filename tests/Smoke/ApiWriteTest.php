@@ -453,6 +453,51 @@ final class ApiWriteTest extends TestCase
     }
 
     /**
+     * С разделом уходят подразделы, материалы в них, права и ссылки, поэтому dry_run удаления
+     * обязан назвать всё поддерево и не снять ни одной строки.
+     */
+    public function testDeleteSectionDryRunNamesTheWholeSubtree(): void
+    {
+        $section  = $this->newSection();
+        $sub      = $this->newSection(['parent' => (int)$section['id']]);
+        $this->newMaterial((int)$sub['id']);
+
+        $dirs      = $this->countRows('dir_data');
+        $materials = $this->countRows('materials');
+
+        [$code, $data, $text] = $this->post('/api/catalog/delete', ['id' => $section['id'], 'dry_run' => 1]);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertTrue($data['dry_run'], $text);
+        $this->assertStringContainsString('dry_run', $data['message'], $text);
+
+        $will = array_column((array)$data['will_delete'], null, 'id');
+
+        $this->assertCount(2, (array)$data['will_delete'], 'Удаление назвало не всё поддерево: ' . $text);
+        $this->assertArrayHasKey((int)$sub['id'], $will, 'Подраздел в списке удаления пропал: ' . $text);
+        $this->assertSame(1, (int)$will[(int)$section['id']]['subsections'], 'Подразделов в списке удаления не учтено: ' . $text);
+        $this->assertSame(1, (int)$will[(int)$sub['id']]['materials'], 'Материал подраздела не учтён: ' . $text);
+
+        [$code, $read] = $this->get('/api/catalog/get?id=' . $sub['id']);
+
+        $this->assertSame(200, $code, 'dry_run удаления снял подраздел: ' . $text);
+        $this->assertSame($dirs, $this->countRows('dir_data'), 'dry_run удаления тронул dir_data');
+        $this->assertSame($materials, $this->countRows('materials'), 'dry_run удаления тронул materials');
+
+        [$code, $data, $text] = $this->post('/api/catalog/delete', ['id' => $section['id']]);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertSame((int)$section['id'], (int)$data['deleted'], $text);
+        $this->assertCount(2, (array)$data['removed'], 'Удаление не перечислило, что ушло: ' . $text);
+        $this->assertSame($dirs - 2, $this->countRows('dir_data'), 'Подраздел пережил удаление раздела');
+        $this->assertSame($materials - 1, $this->countRows('materials'), 'Материал подраздела пережил удаление раздела');
+
+        foreach ([$section['id'], $sub['id']] as $id) {
+            $this->created = array_values(array_diff($this->created, [(int)$id]));
+        }
+    }
+
+    /**
      * Неподходящие значения отвечают 422 с сообщением по каждому полю: агент правит поле
      * и повторяет запрос, вместо разбора текста исключения.
      */

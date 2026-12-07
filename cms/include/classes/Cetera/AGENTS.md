@@ -34,7 +34,7 @@
   `initialize`/`ping`/`tools/list`/`tools/call`, `Mcp/Tools.php` описывает инструменты и ведёт реестры
   плагинов — инструментов (`register()`, `Application::registerMcpTool()`) и сущностей вне материалов
   (`registerEntity()`, `registerMcpEntity()`, ищут их общей командой `find_entities`); вызывает контроллеры `Api/`
-  внутри процесса (`Mcp/Api.php`); `Mcp/Dev.php` — dev-инструменты по `mcp_dev_tools`. Транспорт без сессий и SSE (`GET` — 405, уведомление — `202`), ошибка поля — `isError` в результате, не код JSON-RPC.
+  внутри процесса (`Mcp/Api.php`) — разделы правят те же `CatalogController` командами `create_section`, `rename_section`, `move_section` и `delete_section`; `Mcp/Dev.php` — dev-инструменты по `mcp_dev_tools`. Транспорт без сессий и SSE (`GET` — 405, уведомление — `202`), ошибка поля — `isError` в результате, не код JSON-RPC.
 - Карта сайта для моделей: `Llms/Generator.php` строит `/llms.txt` и `/llms-full.txt` из видимых разделов
   и опубликованных материалов текущего сервера, `Llms/Markdown.php` сводит html поля `text` в markdown.
   Маршруты — в `cms/fo.php` рядом с `robots.txt`: адрес открыт без токена, скрытые и черновики не идут; настройки `llms_*` — в `FAQ.txt`.
