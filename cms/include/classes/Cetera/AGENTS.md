@@ -43,7 +43,7 @@
   и реестра `Mcp/Tools.php` (кеш `Cache/Slot/Cms`), `Ai/Assistant.php` сверяет команду с реестром и исполняет от имени вошедшего:
   читающую — сразу, записывающую — через `dry_run` с подтверждением из сеанса (`ai_pending`). Вход `action_ai.php`,
   поле ввода — вкладка `welcome_new.php`; ответы команд несут `bo_url` (`Mcp/Tools::boUrl()`) — ссылку раздела и
-  материала в админке. В журнале `[AI ...]`, события `CORE_AI_*`.
+  материала в админке. В журнале `[AI ...]`, события `CORE_AI_*`; служебное сообщение `Provider::instructions()` запрещает подменять отсутствующее действие близким: на «удали материал» модель отвечает причиной отказа.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`, `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
 - Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`.
 
@@ -54,7 +54,7 @@
 - Изменил реестр виджетов, константы событий или прав — пересобрать `sh dev/dev.sh manifests`; изменил эндпоинт `Cetera\Api\*` — `sh dev/dev.sh spec`; расхождения ловят `ManifestsTest` и `ApiSpecTest`.
 - Правка инструментов `Mcp/Tools.php`, `Mcp/Dev.php` или реестров плагинов (инструменты и сущности) — правят `docs/docs/developer-guide/api/mcp.md`; проверяют `tests/Smoke/McpServerTest.php` и `ExamplesTest` (инструмент плагина из `examples/`).
 - Правка `Llms/Generator.php` или `Llms/Markdown.php` — правят `docs/docs/developer-guide/api/llms-txt.md` и `FAQ.txt`; проверяет `tests/Smoke/LlmsTest.php`.
-- Правка `Ai/Assistant.php`, `Ai/Provider.php`, `Ai/Context.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом) и `e2e/tests/backoffice-ai.spec.ts` (вкладка).
+- Правка `Ai/Assistant.php`, `Ai/Provider.php`, `Ai/Context.php` или входа `cms/include/action_ai.php` — настройки `ai_*` описывают в `FAQ.txt`, отказ от подмены действия — в `docs/docs/developer-guide/api/mcp.md`; проверяет `tests/Smoke/AiAssistantTest.php` (модель подменена транспортом) и `e2e/tests/backoffice-ai.spec.ts` (вкладка).
 - Правки здесь проверяются так: `sh dev/dev.sh test --filter 'ClassLoad|PhpSyntax|Manifests'` и `sh dev/dev.sh phpstan` (уровень 1, накопленное в `phpstan-baseline.neon`).
 - Таблицы ядра описаны в `cms/.dbschema/core.xml`; после изменения модели править его, не миграции.
 - Строки интерфейса — на русском через `$translator->_('...')`, комментарии тоже.

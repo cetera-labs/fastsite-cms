@@ -1253,4 +1253,69 @@ final class AiAssistantTest extends TestCase
         $this->assertStringContainsString($phrase, $text, 'Отказ записали без фразы редактора');
         $this->assertStringContainsString('drop_table', $text, 'Отказ записали без команды модели');
     }
+
+    /**
+     * Удаления материала в реестре нет, и модель не подменяет его близким действием: отказ
+     * с причиной доходит до редактора, а строки материалов остаются на месте.
+     */
+    public function testModelRefusesInsteadOfSubstituting(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $app    = Cms::app();
+        $before = (int) $app->getConn()->fetchOne('SELECT MAX(id) FROM event_log');
+        $rows   = $this->countMaterials();
+        $phrase = 'удали материал ' . $id;
+        $reason = 'удаления материала среди команд сайта нет';
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([
+            $this->completion(json_encode(['tool' => '', 'reason' => $reason], JSON_UNESCAPED_UNICODE)),
+        ]));
+
+        $data = $assistant->ask($phrase);
+
+        $this->assertFalse($data['success'], 'Задание без своей команды прошло подменой');
+        $this->assertSame('', $data['tool'], 'Отказ вернул команду');
+        $this->assertStringContainsString('отказалась', (string) $data['message']);
+        $this->assertStringContainsString($reason, (string) $data['message'], 'Причину отказа редактор не увидел');
+        $this->assertArrayNotHasKey('needs_confirm', $data, 'Отказ предложил подтвердить подменённое действие');
+        $this->assertSame($rows, $this->countMaterials(), 'Отказ тронул материалы');
+        $this->assertTrue($this->isPublished($id), 'Отказ снял публикацию вместо удаления');
+
+        $text = (string) $app->getConn()->fetchOne(
+            'SELECT text FROM event_log WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 1',
+            [EVENT_CORE_AI_ERROR, $before]
+        );
+
+        $this->assertStringContainsString($phrase, $text, 'Отказ записали без фразы редактора');
+        $this->assertStringContainsString($reason, $text, 'Причину отказа не сохранили в журнале');
+    }
+
+    /**
+     * Запрет подмены стоит в самом служебном сообщении: иначе правку кто-нибудь вычистит
+     * как лишнюю, а модель вернётся к publish:0 вместо удаления.
+     */
+    public function testInstructionForbidsSubstitutingAnAction(): void
+    {
+        $history = [];
+
+        $this->provider([$this->completion($this->named('get_site_schema'))], $history)
+            ->reply('удали материал 12', []);
+
+        $body   = (array) json_decode((string) $history[0]['request']->getBody(), true);
+        $system = (string) (((array) ($body['messages'][0] ?? []))['content'] ?? '');
+        // правило отказа держат одной строкой: текст уходит в каждый запрос и дорожает
+        $head   = (string) strstr($system, "\n", true);
+
+        $this->assertStringContainsString('подменять', $head, 'Запрета подмены в служебном сообщении нет');
+        $this->assertStringContainsString('не удаляет материалы', $head, 'Чего ассистент не делает - не сказано');
+        $this->assertStringContainsString('серверы сайта', $head, 'Правки серверов сайта среди недоступного нет');
+        $this->assertStringContainsString('права доступа групп', $head, 'Права доступа групп среди недоступного нет');
+        // общая фраза не работала: yandexgpt-lite подставляла publish:0, пока в тексте не появился пример
+        $this->assertStringContainsString('удали материал 12', $head, 'Примера отказа в служебном сообщении нет');
+        $this->assertStringContainsString('а не update_material со', $head, 'Подмена удалением не названа примером');
+        $this->assertLessThan(900, mb_strlen($head, 'UTF-8'), 'Служебное сообщение разрослось: ' . $head);
+    }
 }
