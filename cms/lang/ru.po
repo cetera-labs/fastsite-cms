@@ -2538,79 +2538,79 @@ msgstr ""
 msgid "AI ассистент"
 msgstr ""
 
-#: app/ai/Panel.js:55
+#: app/ai/Panel.js:58
 msgid "Например: снять с публикации новость про выставку"
 msgstr ""
 
-#: app/ai/Panel.js:69
+#: app/ai/Panel.js:72
 msgid "Выполнить"
 msgstr ""
 
-#: app/ai/Panel.js:93
+#: app/ai/Panel.js:96
 msgid "Какие команды доступны"
 msgstr ""
 
-#: app/ai/Panel.js:108
+#: app/ai/Panel.js:111
 msgid "Опишите задание словами: какую запись найти и что в ней поменять. Команду подбирает модель, а исполняет админка от вашего имени. Правку ассистент показывает до записи."
 msgstr ""
 
-#: app/ai/Panel.js:238
+#: app/ai/Panel.js:245
 msgid "Ассистент думает…"
 msgstr ""
 
-#: app/ai/Panel.js:143 app/ai/Panel.js:161 app/ai/Panel.js:166 app/ai/Panel.js:282
+#: app/ai/Panel.js:146 app/ai/Panel.js:164 app/ai/Panel.js:169 app/ai/Panel.js:314
 msgid "Админка не ответила"
 msgstr ""
 
-#: app/ai/Panel.js:196 app/ai/Panel.js:381
+#: app/ai/Panel.js:199 app/ai/Panel.js:413
 msgid "Команда ждёт подтверждения"
 msgstr ""
 
-#: app/ai/Panel.js:290
+#: app/ai/Panel.js:322
 msgid "Найдено"
 msgstr ""
 
-#: app/ai/Panel.js:311
+#: app/ai/Panel.js:343
 msgid "Доступные команды"
 msgstr ""
 
-#: app/ai/Panel.js:324
+#: app/ai/Panel.js:356
 msgid "Команда"
 msgstr ""
 
-#: app/ai/Panel.js:328
+#: app/ai/Panel.js:360
 msgid "меняет данные"
 msgstr ""
 
-#: app/ai/Panel.js:335
+#: app/ai/Panel.js:367
 msgid "Записи модулей"
 msgstr ""
 
-#: app/ai/Panel.js:355
+#: app/ai/Panel.js:387
 msgid "Записей"
 msgstr ""
 
-#: app/ai/Panel.js:364
+#: app/ai/Panel.js:396
 msgid "и ещё {n}"
 msgstr ""
 
-#: app/ai/Panel.js:382
+#: app/ai/Panel.js:414
 msgid "осталось секунд"
 msgstr ""
 
-#: app/ai/Panel.js:388
+#: app/ai/Panel.js:420
 msgid "Подтвердить"
 msgstr ""
 
-#: app/ai/Panel.js:389
+#: app/ai/Panel.js:421
 msgid "Отменить"
 msgstr ""
 
-#: app/ai/Panel.js:413
+#: app/ai/Panel.js:445
 msgid "Было"
 msgstr ""
 
-#: app/ai/Panel.js:414
+#: app/ai/Panel.js:446
 msgid "Станет"
 msgstr ""
 

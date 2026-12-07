@@ -42,6 +42,19 @@
     padding: 0 0 8px;
     color: #777;
     font-size: 12px;
+    animation: ai-thinking-pulse 1.4s ease-in-out infinite;
+}
+
+/* кадр спиннера |/-\ занимает своё место, чтобы фраза не дёргалась */
+.ai-panel .ai-thinking-spin {
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+}
+
+@keyframes ai-thinking-pulse {
+    0%, 100% { color: #777; }
+    50% { color: #c6c6c6; }
 }
 
 .ai-actions {

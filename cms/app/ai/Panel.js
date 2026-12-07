@@ -32,6 +32,9 @@ Ext.define('Cetera.ai.Panel', {
     /** Идёт ли запрос: поле и кнопки заблокированы, чтобы ответы не перемешались */
     busy: false,
 
+    /** Кадры спиннера строки ожидания, их крутят таймером, пока идёт запрос */
+    waitFrames: ['|', '/', '-', '\\'],
+
     initComponent: function() {
 
         // история ответов: id ai-answer и класс ai-msg нужны e2e-сценарию
@@ -233,18 +236,47 @@ Ext.define('Cetera.ai.Panel', {
 
     /** Строка ожидания: текст без рамки и фона, его снимают, когда придёт ответ */
     addWait: function() {
+        var me = this;
+
+        this.removeWait();
+        this.waitFrame = 0;
         this.waitMsg = Ext.create('Ext.Component', {
             cls: 'ai-thinking',
-            html: this.encode(_('Ассистент думает…'))
+            html: '<span class="ai-thinking-spin">' + this.waitFrames[0] + '</span> ' + this.encode(_('Ассистент думает…'))
         });
         this.history.add(this.waitMsg);
         this.scrollBottom();
+
+        this.waitTask = Ext.TaskManager.start({
+            interval: 150,
+            scope: me,
+            run: function() {
+                var spin = me.waitMsg && me.waitMsg.el ? me.waitMsg.el.down('.ai-thinking-spin') : null;
+                // строку ещё не отрисовали либо её уже сняли - кадр пропускают
+                if (!spin) return;
+                me.waitFrame = (me.waitFrame + 1) % me.waitFrames.length;
+                spin.update(me.waitFrames[me.waitFrame]);
+            }
+        });
     },
 
     removeWait: function() {
+        this.stopWait();
         if (!this.waitMsg) return;
         this.history.remove(this.waitMsg);
         this.waitMsg = null;
+    },
+
+    /** Останавливает спиннер: без строки ожидания таймер не нужен */
+    stopWait: function() {
+        if (!this.waitTask) return;
+        Ext.TaskManager.stop(this.waitTask);
+        this.waitTask = null;
+    },
+
+    onDestroy: function() {
+        this.stopWait();
+        this.callParent();
     },
 
     /** Готовый HTML: собирают только свои функции, чужие значения внутри закодированы */

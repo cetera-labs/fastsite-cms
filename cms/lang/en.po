@@ -2721,79 +2721,79 @@ msgstr "You have been successfully registered!"
 msgid "AI ассистент"
 msgstr "AI assistant"
 
-#: app/ai/Panel.js:55
+#: app/ai/Panel.js:58
 msgid "Например: снять с публикации новость про выставку"
 msgstr "For example: unpublish the news about the exhibition"
 
-#: app/ai/Panel.js:69
+#: app/ai/Panel.js:72
 msgid "Выполнить"
 msgstr "Run"
 
-#: app/ai/Panel.js:93
+#: app/ai/Panel.js:96
 msgid "Какие команды доступны"
 msgstr "What commands are available"
 
-#: app/ai/Panel.js:108
+#: app/ai/Panel.js:111
 msgid "Опишите задание словами: какую запись найти и что в ней поменять. Команду подбирает модель, а исполняет админка от вашего имени. Правку ассистент показывает до записи."
 msgstr "Describe the task in your own words: which record to find and what to change in it. The model picks the command, and the admin panel runs it on your behalf. The assistant shows every edit before applying it."
 
-#: app/ai/Panel.js:238
+#: app/ai/Panel.js:245
 msgid "Ассистент думает…"
 msgstr "Assistant is thinking…"
 
-#: app/ai/Panel.js:143 app/ai/Panel.js:161 app/ai/Panel.js:166 app/ai/Panel.js:282
+#: app/ai/Panel.js:146 app/ai/Panel.js:164 app/ai/Panel.js:169 app/ai/Panel.js:314
 msgid "Админка не ответила"
 msgstr "The admin panel did not respond"
 
-#: app/ai/Panel.js:196 app/ai/Panel.js:381
+#: app/ai/Panel.js:199 app/ai/Panel.js:413
 msgid "Команда ждёт подтверждения"
 msgstr "The command is waiting for confirmation"
 
-#: app/ai/Panel.js:290
+#: app/ai/Panel.js:322
 msgid "Найдено"
 msgstr "Found"
 
-#: app/ai/Panel.js:311
+#: app/ai/Panel.js:343
 msgid "Доступные команды"
 msgstr "Available commands"
 
-#: app/ai/Panel.js:324
+#: app/ai/Panel.js:356
 msgid "Команда"
 msgstr "Command"
 
-#: app/ai/Panel.js:328
+#: app/ai/Panel.js:360
 msgid "меняет данные"
 msgstr "changes data"
 
-#: app/ai/Panel.js:335
+#: app/ai/Panel.js:367
 msgid "Записи модулей"
 msgstr "Module records"
 
-#: app/ai/Panel.js:355
+#: app/ai/Panel.js:387
 msgid "Записей"
 msgstr "Records"
 
-#: app/ai/Panel.js:364
+#: app/ai/Panel.js:396
 msgid "и ещё {n}"
 msgstr "and {n} more"
 
-#: app/ai/Panel.js:382
+#: app/ai/Panel.js:414
 msgid "осталось секунд"
 msgstr "seconds left"
 
-#: app/ai/Panel.js:388
+#: app/ai/Panel.js:420
 msgid "Подтвердить"
 msgstr "Confirm"
 
-#: app/ai/Panel.js:389
+#: app/ai/Panel.js:421
 msgid "Отменить"
 msgstr "Cancel"
 
-#: app/ai/Panel.js:413
+#: app/ai/Panel.js:445
 msgid "Было"
 msgstr "Was"
 
-#: app/ai/Panel.js:414
+#: app/ai/Panel.js:446
 msgid "Станет"
 msgstr "Becomes"
 
