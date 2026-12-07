@@ -181,7 +181,7 @@ class ObjectDefinition extends Base {
 		
         $params = self::fix_params($params);
         
-      	if (!$params['fixed'] && in_array($params['alias'], self::$reserved_aliases)) {
+      	if (empty($params['fixed']) && in_array($params['alias'], self::$reserved_aliases)) {
             throw new Exception\CMS(Exception\CMS::TYPE_RESERVED);
         }
       	
@@ -200,7 +200,7 @@ class ObjectDefinition extends Base {
 
         $conn->executeQuery(
 			"INSERT INTO types (alias,describ, fixed) values (?,?,?)",
-			array($params['alias'], $params['describ'], (int)$params['fixed'])
+			array($params['alias'], $params['describ'] ?? null, (int)($params['fixed'] ?? 0))
 		);
         
 		$id = $conn->lastInsertId();
@@ -419,7 +419,7 @@ class ObjectDefinition extends Base {
         // удалить все поля - ссылки на материалы этого типа
         $r = DbConnection::getDbConnection()->fetchAll('SELECT A.field_id, A.name, B.alias FROM types_fields A, types B WHERE A.type=? and A.len=? and A.id=B.id', [FIELD_MATSET, $this->id]);
         foreach ($r as $f) {
-            DbConnection::getDbConnection()->executeQuery('DROP TABLE '.$f['alias'].'_'.$alias.'_'.$f['name']);
+            DbConnection::getDbConnection()->executeQuery('DROP TABLE '.$f['alias'].'_'.$this->table.'_'.$f['name']);
       	    DbConnection::getDbConnection()->executeQuery('DELETE FROM types_fields WHERE field_id='.$f['field_id']);
         } 
         self::regenerateClasses();        
@@ -442,7 +442,7 @@ class ObjectDefinition extends Base {
          
         if ($alias != $oldalias) { // Переименуем тип
         
-          	if (!$params['fixed'] && in_array($params['alias'], self::$reserved_aliases)) {
+          	if (empty($params['fixed']) && in_array($params['alias'], self::$reserved_aliases)) {
                 throw new Exception\CMS(Exception\CMS::TYPE_RESERVED);
             }
               
@@ -730,15 +730,33 @@ class ObjectDefinition extends Base {
         foreach ($params as $pname => $pvalue) {
             $params[ObjectField::fixOffset($pname)] = $pvalue;
         }
-        
+
+        // автор плагина описывает поле двумя-тремя атрибутами: <field name="..." type="1" describ="..."/>.
+        // До PHP 8 недостающие ключи были NOTICE и уходили в SQL как NULL, теперь это WARNING,
+        // а обработчик CMS превращает WARNING в исключение - и установка модуля обрывается.
+        // Значения берутся те же, что по умолчанию у колонок types_fields.
+        foreach ([
+            'type'          => 0,
+            'pseudo_type'   => 0,
+            'len'           => 0,
+            'describ'       => null,
+            'shw'           => 1,
+            'required'      => 0,
+            'fixed'         => 0,
+            'default_value' => null,
+            'editor'        => 0,
+            'editor_user'   => null,
+            'page'          => null,
+            'tag'           => 0,
+        ] as $pname => $pvalue) {
+            if (!isset($params[$pname])) $params[$pname] = $pvalue;
+        }
+
         if (!(int)$params['len'] && $params['len'] && $params['type'] != FIELD_ENUM) {
             $od = self::findByAlias($params['len']);
             $params['len'] = $od->id;
         } 
 
-	if (!isset($params['page'])) $params['page'] = null;
-	if (!isset($params['tag'])) $params['tag'] = 0;
-        
         return $params;    
     } 
     
@@ -808,6 +826,10 @@ class ObjectDefinition extends Base {
         // getFields() держит поля таблицы в статическом кэше, а генератор пишет класс по ним.
         // После загрузки дампа SQL в кэше остались поля до дампа, и класс пересобрался бы по ним.
         self::$fields_def = [];
+        // кэш строк types запоминает и ответ «такого типа нет»: без него созданный установкой
+        // тип не находился бы тем же запросом, и install.php плагина упал бы на первом обращении
+        self::$dataById = [];
+        self::$dataByAlias = [];
         $em = Application::getInstance()->getEntityManager();
         $d = $em->getConfiguration()->getMetadataDriverImpl();
         $d->generateClasses();        

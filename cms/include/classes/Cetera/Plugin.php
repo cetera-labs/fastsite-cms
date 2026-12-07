@@ -159,7 +159,9 @@ class Plugin implements \ArrayAccess  {
 		if ($this->name == 'partner') return;
         if ($data) {
             $schema = new Schema();  
-            $schema->dropSchema($this->name);      
+            // схема модуля лежит в Schema под именем "plugin_<модуль>": без префикса из БД
+            // не удалялось ничего, и таблицы модуля оставались висеть после снятия
+            $schema->dropSchema('plugin_'.$this->name);      
         }
         Util::delTree(WWWROOT.PLUGIN_DIR.'/'.$this->name);
     }   

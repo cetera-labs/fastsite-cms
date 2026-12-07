@@ -44,7 +44,7 @@
   в карту не идут. Настройки `llms_*` — в `FAQ.txt`.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`,
   `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
-- Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`.
+- Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`. В лог идут только `E_NOTICE` и `E_DEPRECATED`, остальное `Application::error_handler()` поднимает как исключение, поэтому отсутствующий ключ массива на PHP 8 обрывает установку модуля: недостающие атрибуты схемы подставляют `ObjectDefinition::fix_field_params()` и `Schema::parseSchema()`.
 
 ## Правила
 
