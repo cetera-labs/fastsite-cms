@@ -350,7 +350,12 @@ class Schema {
      * @return viod
      */
     public function readDump($module)
-    {		
+    {
+        // дампа у модуля может не быть: модулю из Marketplace данные бывают не нужны, а composer
+        // вообще регистрирует только schema.xml. До PHP 8 отсутствующий ключ был NOTICE и
+        // readDumpFile() тихо возвращал false, теперь это WARNING, а обработчик CMS превращает
+        // его в исключение, и установка падала после того, как таблицы модуля уже встали
+        if (!isset($this->schemas[$module]['sql'])) return FALSE;
 		$sql_file = $this->schemas[$module]['sql'];
 		return $this->readDumpFile($sql_file);
     }  

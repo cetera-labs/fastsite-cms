@@ -137,6 +137,56 @@ XML);
     }
 
     /**
+     * Дамп БД у модуля факультативен: модулю из Marketplace данные бывают не нужны, а composer
+     * регистрирует и вовсе только schema.xml. Schema::readDump() читал ключ «sql» без проверки,
+     * и на PHP 8 отсутствующий ключ превращается обработчиком CMS в исключение — установка
+     * падала после того, как таблицы модуля уже встали. Дамп, который у модуля есть, читают.
+     */
+    public function testPluginWithoutDumpIsInstalled(): void
+    {
+        $conn = Cms::app()->getConn();
+        $schemaFile = tempnam(sys_get_temp_dir(), 'cetera-schema-') . '.xml';
+        $dumpFile = tempnam(sys_get_temp_dir(), 'cetera-dump-') . '.sql';
+        file_put_contents($schemaFile, <<<'XML'
+<?xml version="1.0"?>
+<schema>
+<table name="smoke_nodump">
+    <field name="id" type="int(10) unsigned" null="0" />
+    <field name="name" type="varchar(190)" null="1" />
+    <key name="PRIMARY" unique="1"><column name="id"/></key>
+</table>
+</schema>
+XML);
+
+        $schema = new Schema();
+        $schema->schemas['plugin_nodump'] = ['name' => 'Plugin without dump', 'schema' => $schemaFile];
+
+        try {
+            // путь Plugin::install(): схема модуля, затем его данные
+            $errors = self::collectErrors(
+                fn() => $schema->fixSchema('plugin_nodump'),
+                fn() => $schema->readDump('plugin_nodump'),
+                // модуля нет в списке схем — читать тоже нечего
+                fn() => $schema->readDump('plugin_absent')
+            );
+            $this->assertSame([], $errors, 'Установка модуля без дампа упала');
+            $this->assertFalse($schema->readDump('plugin_nodump'), 'Дамп там, где его нет');
+            $this->assertSame(1, self::tableExists($conn, 'smoke_nodump'), 'Таблицу модуля без дампа не создали');
+
+            file_put_contents($dumpFile, "INSERT INTO smoke_nodump (id, name) VALUES (1, 'из дампа');\n");
+            $schema->schemas['plugin_nodump']['sql'] = $dumpFile;
+
+            $errors = self::collectErrors(fn() => $schema->readDump('plugin_nodump'));
+            $this->assertSame([], $errors, 'Чтение дампа модуля упало');
+            $this->assertSame('из дампа', $conn->fetchColumn('SELECT name FROM smoke_nodump WHERE id = 1'), 'Строк из дампа модуля нет');
+        } finally {
+            $conn->executeQuery('DROP TABLE IF EXISTS smoke_nodump');
+            @unlink($schemaFile);
+            @unlink($dumpFile);
+        }
+    }
+
+    /**
      * Снятие модуля с данными убирает из БД и его таблицы, и его типы материалов. Ключ схемы
      * модуля в Schema — «plugin_<имя>», а Plugin::delete() передавал голое имя: на PHP 8 это ещё
      * и исключение, а до того — молчаливый промах, и таблицы модуля оставались в базе.
