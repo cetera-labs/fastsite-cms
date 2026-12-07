@@ -45,7 +45,7 @@
   поле ввода — вкладка `welcome_new.php`; ответы команд несут `bo_url` (`Mcp/Tools::boUrl()`) — ссылку раздела и
   материала в админке. В журнале `[AI ...]`, события `CORE_AI_*`; служебное сообщение `Provider::instructions()` запрещает подменять отсутствующее действие близким: на «удали материал» модель отвечает причиной отказа.
 - прочее: `BackOffice.php` (модули и журнал BO), `Plugin.php`, `Theme.php`, `Menu.php`, `Cache/`, `Schema.php`, `ImageTransform.php`, `Util.php`, `Base.php`, `Twig/` (тег `{% widget %}`).
-- Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`.
+- Ошибки: `Exception/CMS.php`, `Exception/Form.php` (ошибка поля формы), `Exception/Auth.php`, `Exception/HTTP.php`; обработчик — `Application::exception_handler()`. В лог идут только `E_NOTICE` и `E_DEPRECATED`, остальное `Application::error_handler()` поднимает как исключение, поэтому отсутствующий ключ массива на PHP 8 обрывает установку модуля: недостающие атрибуты схемы подставляют `ObjectDefinition::fix_field_params()` и `Schema::parseSchema()`.
 
 ## Правила
 

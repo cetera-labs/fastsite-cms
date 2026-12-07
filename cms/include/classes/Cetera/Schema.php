@@ -192,6 +192,8 @@ class Schema {
     public function readSchema($module, $drop = true)
     {			
 		$res = $this->parseSchema($module);
+		// schema.xml у модуля может не быть: тогда ставить в БД нечего
+		if (!is_array($res)) return;
     	if (is_array($res['tables'])) 
 			foreach ($res['tables'] as $table) 
 			{
@@ -209,6 +211,8 @@ class Schema {
     {			
         $res = array();
     	$a = $this->parseSchema($module);
+    	// того же модуля без schema.xml просто нет в структуре БД
+    	if (!is_array($a)) return;
     	if ($a['tables']) foreach ($a['tables'] as $table) 
 		{
             $r = $this->compareTable($module, $table, true, true);
@@ -233,6 +237,7 @@ class Schema {
     public function dropSchema($module)
     {			
     		$res = $this->parseSchema($module);
+    		if (!is_array($res)) return;
     		if (is_array($res['tables'])) foreach ($res['tables'] as $table) {
             $this->dbConnection->executeQuery('DROP TABLE IF EXISTS `'.$table['name'].'`');
     		}
@@ -301,7 +306,7 @@ class Schema {
 				if ($res[0]['error'] != self::TYPE_NOT_EXISTS) {
 					$od = ObjectDefinition::findByTable($type['name']);
 					foreach ($res as $r) {
-						foreach($type['fields'] as $field) {
+						foreach(($type['fields'] ?? []) as $field) {
 							if ($field['name'] == $r['field']) {
 								break;
 							}
@@ -324,7 +329,7 @@ class Schema {
             } catch (\Exception $e) {
                 $od = ObjectDefinition::create($type);
             }            
-            foreach($type['fields'] as $field) {           
+            foreach(($type['fields'] ?? []) as $field) {           
                 try {
                     $f = $od->getField($field['name']);
                 } catch (\Exception $e) {                
@@ -904,8 +909,9 @@ class Schema {
 			}  
         
     		if ($value['tag'] == 'object') {
-    		    if ($value['type'] == 'open') $table = $value['attributes'];
-    		    if ($value['type'] == 'close') $res['types'][$table['name']] = $table;
+    		    // <object ... /> без единого <field> - тоже описание типа: он получает только служебные поля
+    		    if ($value['type'] == 'open' || $value['type'] == 'complete') $table = $value['attributes'];
+    		    if ($value['type'] == 'close' || $value['type'] == 'complete') $res['types'][$table['name']] = $table;
     		}        
         
     		if ($value['tag'] == 'field' && isset($value['attributes']['name'])) {
@@ -916,7 +922,7 @@ class Schema {
     		if ($value['tag'] == 'key') {
     		    if ($value['type'] == 'open') $key = $value['attributes'];
     			if ($value['type'] == 'close') {
-					if ($key['name']) {
+					if (!empty($key['name'])) {
 						if (!isset($table['keys'])) $table['keys'] = array();	
 						$table['keys'][$key['name']] = $key;
 					}
@@ -1033,6 +1039,18 @@ class Schema {
 			catch (\Exception $e) {}
 			
 		}		
+      
+        // секции <field> и <key> в описании таблицы факультативны: без них сверка и создание
+        // таблицы обходятся пустым списком. На PHP 8 отсутствующий ключ - это WARNING,
+        // а его обработчик CMS превращает в исключение, и установка модуля обрывается.
+        foreach (['tables' => ['fields', 'keys'], 'types' => ['fields']] as $kind => $sections) {
+            foreach ($res[$kind] as &$entry) {
+                foreach ($sections as $section) {
+                    if (!isset($entry[$section])) $entry[$section] = [];
+                }
+            }
+            unset($entry);
+        }
       
     	return $res;
     }

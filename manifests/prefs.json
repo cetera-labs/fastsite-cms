@@ -507,13 +507,13 @@
             "documented": false,
             "readIn": [
                 "cms/include/classes/Cetera/Plugin.php:108",
-                "cms/include/classes/Cetera/Plugin.php:182",
-                "cms/include/classes/Cetera/Plugin.php:193"
+                "cms/include/classes/Cetera/Plugin.php:184",
+                "cms/include/classes/Cetera/Plugin.php:195"
             ],
             "readCount": 3,
             "writtenIn": [
-                "cms/include/classes/Cetera/Plugin.php:184",
-                "cms/include/classes/Cetera/Plugin.php:195"
+                "cms/include/classes/Cetera/Plugin.php:186",
+                "cms/include/classes/Cetera/Plugin.php:197"
             ]
         },
         {
