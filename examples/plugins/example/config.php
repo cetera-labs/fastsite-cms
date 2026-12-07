@@ -85,3 +85,159 @@ $this->registerMcpTool([
         'quotes'  => $rows,
     ]);
 });
+
+// ------------------------------------------------------- сущность модуля
+// Цитата живёт в своей таблице и материалом не является: ни схемы типов, ни контроллеров
+// материалов у неё нет, и ядро по ней не ответит ни на один вопрос редактора. Реестр
+// сущностей спрашивает именно их - как такую запись называет человек (search.fields), в
+// каких состояниях она бывает (states) и как выглядит ссылка на неё в админке (link).
+// По описанию ядро само добавляет общую команду find_entities: одной на все модули, ищет
+// она этим обработчиком, а id строки подставляет в шаблон ссылки.
+//
+// Адрес карточки собирает модуль. Старая админка разбирает из ссылки только свои токены, и
+// #modules: открывает вкладку таблицы; остаток - quote:<номер> - читает её же экран
+// ext/Quotes.js, который грузится до сборки интерфейса. Ядро про цитаты не знает ничего,
+// и править его ради ссылки не нужно.
+$quoteLink = '/cms/index.php#modules:example_quotes$quote:{id}';
+
+/** Как назвать цитату в списке найденного: автора может не быть, тогда виден только текст */
+$quoteTitle = static function (array $row): string {
+    $text = mb_strlen((string)$row['quote']) > 60 ? rtrim(mb_substr((string)$row['quote'], 0, 60)) . '…' : (string)$row['quote'];
+
+    return trim((string)$row['author']) !== '' ? $row['author'] . ' - ' . $text : $text;
+};
+
+$this->registerMcpEntity([
+    'name'        => 'example_quote',
+    'title'       => $t->_('Цитата'),
+    'description' => $t->_('Цитата плагина: текст, автор и видимость на сайте. Среди материалов её нет.'),
+    'search'      => [
+        // поля называет человек, а не колонка таблицы: по ним модель понимает, что спросить у редактора
+        'fields'  => [$t->_('автор'), $t->_('текст'), $t->_('номер')],
+        'example' => $t->_('Алан Кей'),
+    ],
+    'states'      => [1 => $t->_('активна'), 0 => $t->_('скрыта')],
+    'link'        => $quoteLink,
+], static function (array $args) use ($quoteTitle) {
+    $query  = trim((string)($args['query'] ?? ''));
+    $limit  = \Cetera\Mcp\Tools::limit($args['limit'] ?? null);
+    $like   = '%' . addcslashes($query, '%_\\') . '%';
+    $where  = 'author LIKE ? OR quote LIKE ?';
+    $params = [$like, $like];
+
+    // номер добавляют точным совпадением: редактор называет его, когда цитату уже видел на экране
+    if (ctype_digit($query)) {
+        $where .= ' OR id = ?';
+        $params[] = $query;
+    }
+
+    // ищут и по скрытым цитатам: их как раз и приходят править
+    $rows = \Cetera\Application::getInstance()->getConn()->fetchAll(
+        'SELECT id, quote, author, active FROM example_quotes WHERE ' . $where . ' ORDER BY tag, id LIMIT ' . $limit,
+        $params
+    );
+
+    // id обязателен: по нему ядро строит link, а state сверяют с states описания
+    return array_map(static fn(array $row): array => [
+        'id'     => (int)$row['id'],
+        'title'  => $quoteTitle($row),
+        'author' => (string)$row['author'],
+        'state'  => (int)$row['active'],
+    ], $rows);
+});
+
+// --------------------------------------------------- записывающая команда
+// Команду, которая меняет данные, ассистент сначала прогоняет с dry_run=1 и показывает
+// редактору: список изменений парами «было -> станет» и найденную запись со ссылкой. Сухой
+// прогон затевает ядро, но описывает изменения модуль сам - своей таблицы ядро не знает.
+// Найденной записью считают ключ items: его отдаёт find_entities, и по нему вкладка
+// показывает, какую цитату правят. Ни одной правки в ядре для этого не нужно.
+$this->registerMcpTool([
+    'name'        => 'example_quote_activate',
+    'title'       => $t->_('Показать или скрыть цитату'),
+    'description' => $t->_('Делает цитату плагина видимой на сайте (active=1) либо скрывает её (active=0). '
+        . 'Номер берут из find_entities. С dry_run=1 отвечает парой «было -> станет» и ничего не пишет.'),
+    'inputSchema' => [
+        'type'       => 'object',
+        'properties' => [
+            'id'      => ['type' => 'integer', 'description' => $t->_('Номер цитаты из find_entities')],
+            'active'  => [
+                'type'        => 'integer',
+                'enum'        => [0, 1],
+                'description' => $t->_('1 - цитата видна на сайте, 0 - скрыта'),
+            ],
+            'dry_run' => ['type' => 'boolean', 'description' => $t->_('1 - только показать изменения')],
+        ],
+        'required' => ['id', 'active'],
+        'additionalProperties' => false,
+    ],
+    // readOnlyHint=false - по этой метке ассистент и ждёт подтверждения перед записью
+    'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true],
+], static function (array $args) use ($t, $quoteLink, $quoteTitle) {
+    $id   = (int)($args['id'] ?? 0);
+    $want = (int)($args['active'] ?? -1);
+
+    if ($id < 1) {
+        return \Cetera\Mcp\Tools::failure($t->_('Нужно указать id цитаты'),
+            ['id' => $t->_('номер берут из find_entities')]);
+    }
+
+    if ($want !== 0 && $want !== 1) {
+        return \Cetera\Mcp\Tools::failure($t->_('active ждёт 0 или 1'),
+            ['active' => $t->_('1 - показать цитату, 0 - скрыть')]);
+    }
+
+    $connection = \Cetera\Application::getInstance()->getConn();
+    $rows       = $connection->fetchAll('SELECT id, quote, author, active FROM example_quotes WHERE id = ?', [$id]);
+
+    if (!$rows) {
+        return \Cetera\Mcp\Tools::failure(sprintf($t->_('Цитаты %s в таблице плагина нет'), $id),
+            ['id' => $t->_('её нужно сначала найти командой find_entities')]);
+    }
+
+    $row   = $rows[0];
+    $was   = (int)$row['active'];
+    $state = static fn(int $v): string => $v ? $t->_('активна') : $t->_('скрыта');
+
+    // field - колонка таблицы, title - как поле видно в форме цитаты
+    $changes = [[
+        'field' => 'active',
+        'title' => $t->_('Активна'),
+        'from'  => $state($was),
+        'to'    => $state($want),
+    ]];
+
+    $items = [[
+        'id'    => $id,
+        'title' => $quoteTitle($row),
+        'state' => $want,
+        'link'  => str_replace('{id}', (string)$id, $quoteLink),
+    ]];
+
+    if (!empty($args['dry_run'])) {
+        return \Cetera\Mcp\Tools::result([
+            'dry_run' => true,
+            'message' => $t->_('Цитата изменена не будет: в запросе dry_run'),
+            'changes' => $changes,
+            'items'   => $items,
+        ]);
+    }
+
+    if ($was === $want) {
+        return \Cetera\Mcp\Tools::result([
+            'message' => sprintf($t->_('Цитата уже %s: менять нечего'), $state($want)),
+            'items'   => $items,
+        ]);
+    }
+
+    // свою таблицу модуль правит напрямую: контроллеров API у неё нет. Кто имеет право
+    // позвать команду, решает тот, кто её исполняет, - /mcp требует токен API, вкладка
+    // «Добро пожаловать» работает сеансом пользователя админки.
+    $connection->update('example_quotes', ['active' => $want], ['id' => $id]);
+
+    return \Cetera\Mcp\Tools::result([
+        'message' => $want ? $t->_('Цитата снова видна на сайте') : $t->_('Цитата скрыта: на сайте её не видно'),
+        'changes' => $changes,
+        'items'   => $items,
+    ]);
+});
