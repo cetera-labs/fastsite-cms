@@ -19,7 +19,8 @@ Ext.define('Cetera.ai.Panel', {
     title: _('AI ассистент'),
     cls: 'ai-panel',
     layout: 'border',
-    border: false,
+    // рамка как у «Навигации» (Cetera.main.Navigation), без неё панель сливается с фоном
+    border: true,
     collapsible: true,
     collapseDirection: 'right',
     split: true,
