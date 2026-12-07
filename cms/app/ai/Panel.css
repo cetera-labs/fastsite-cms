@@ -71,11 +71,16 @@
     text-decoration: underline;
 }
 
-.ai-input {
+.ai-panel .ai-input {
     border-top: 1px solid #e0e0e0;
     background: #f6f6f6;
 }
 
-.ai-input textarea {
+/* тело панели красит тема, без него снизу видна белая полоса */
+.ai-panel .ai-input .x-panel-body {
+    background: #f6f6f6;
+}
+
+.ai-panel .ai-input textarea {
     font-size: 12px;
 }
