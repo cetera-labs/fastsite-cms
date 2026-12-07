@@ -1,0 +1,424 @@
+/**
+ * ИИ-ассистент админки: панель в правом сайдбаре, регион east у Cetera.Viewport.
+ *
+ * Панель только спрашивает вход cms/include/action_ai.php и выводит ответ: команду
+ * подбирает и исполняет сервер, а интерфейс показывает список изменений, найденный
+ * объект и кнопки подтверждения. Ссылки и текст чужих модулей попадают в историю
+ * текстом, а не разметкой.
+ *
+ * Порядок как у AI-ассистентов: история ответов сверху и прокручивается, поле ввода
+ * прикреплено снизу, отправка по Enter, перенос строки по Shift+Enter. Панель строят
+ * из компонентов Ext: TextArea, Button, grid.Panel для таблиц, Container для истории.
+ *
+ * Панель появляется, только когда ассистента включили настройкой ai_assistant:
+ * Cetera.Viewport смотрит на Config.ai, который кладёт cms/include/config.php.
+ */
+Ext.define('Cetera.ai.Panel', {
+    extend: 'Ext.panel.Panel',
+
+    title: _('Ассистент админки'),
+    cls: 'ai-panel',
+    layout: 'border',
+    border: false,
+    collapsible: true,
+    collapseDirection: 'right',
+    split: true,
+    stateful: true,
+    stateId: 'stateAiPanel',
+    width: 360,
+    minWidth: 260,
+
+    /** Идёт ли запрос: поле и кнопки заблокированы, чтобы ответы не перемешались */
+    busy: false,
+
+    initComponent: function() {
+
+        // история ответов: id ai-answer и класс ai-msg нужны e2e-сценарию
+        this.history = Ext.create('Ext.container.Container', {
+            region: 'center',
+            id: 'ai-answer',
+            cls: 'ai-history',
+            autoScroll: true,
+            padding: '8 10'
+        });
+
+        // поле ввода: Enter отправляет, Shift+Enter переносит строку;
+        // inputId оставляет id ai-phrase на самом textarea, по нему сценарий пишет фразу
+        this.phrase = Ext.create('Ext.form.field.TextArea', {
+            itemId: 'phrase',
+            inputId: 'ai-phrase',
+            flex: 1,
+            grow: true,
+            growMax: 120,
+            enableKeyEvents: true,
+            emptyText: _('Например: снять с публикации новость про выставку'),
+            listeners: {
+                keydown: function(field, e) {
+                    if (e.getKey() === e.ENTER && !e.shiftKey) {
+                        e.stopEvent();
+                        this.send();
+                    }
+                },
+                scope: this
+            }
+        });
+
+        this.askBtn = Ext.create('Ext.Button', {
+            itemId: 'ask',
+            text: _('Выполнить'),
+            margin: '0 0 0 6',
+            handler: this.send,
+            scope: this
+        });
+
+        this.input = Ext.create('Ext.panel.Panel', {
+            region: 'south',
+            border: false,
+            cls: 'ai-input',
+            bodyPadding: '6 10 10 10',
+            layout: { type: 'hbox', align: 'stretch' },
+            items: [this.phrase, this.askBtn]
+        });
+
+        // кнопка списка команд - в шапке панели
+        this.dockedItems = [{
+            xtype: 'toolbar',
+            dock: 'top',
+            border: false,
+            items: ['->', {
+                xtype: 'button',
+                itemId: 'tools',
+                text: _('Какие команды доступны'),
+                scale: 'small',
+                handler: this.tools,
+                scope: this
+            }]
+        }];
+
+        this.items = [this.history, this.input];
+
+        this.callParent();
+
+        this.on('afterrender', this.onAfterRender, this);
+    },
+
+    onAfterRender: function() {
+        this.addMsg(_('Опишите задание словами: какую запись найти и что в ней поменять. Команду подбирает модель, а исполняет админка от вашего имени. Правку ассистент показывает до записи.'), 'ai-intro');
+        this.restore();
+    },
+
+    /** Отправляет фразу ассистенту */
+    send: function() {
+        var phrase = Ext.String.trim(this.phrase.getValue());
+
+        if (!phrase || this.busy) return;
+
+        this.phrase.setValue('');
+        this.phrase.focus();
+        this.addUser(phrase);
+        this.request({ action: 'ask', phrase: phrase }, this.showAnswer);
+    },
+
+    /** Показывает список команд и записей модулей */
+    tools: function() {
+        if (this.busy) return;
+        this.request({ action: 'tools' }, this.showCommands);
+    },
+
+    /** Подтверждает отложенную команду: исполняют то, что лежит в сеансе */
+    onConfirm: function() {
+        if (this.busy) return;
+        this.request({ action: 'confirm' }, this.showAnswer);
+    },
+
+    /** Снимает отложенную команду */
+    onCancel: function() {
+        if (this.busy) return;
+        this.request({ action: 'cancel' }, this.canceled);
+    },
+
+    canceled: function(res) {
+        this.addMsg(res.message || _('Админка не ответила'), 'ai-bad');
+    },
+
+    /** Запрос к входу action_ai.php; пока он идёт, поле и кнопки заблокированы */
+    request: function(params, done) {
+        var me = this;
+
+        this.setBusy(true);
+        this.addMsg(_('Ассистент думает…'), 'ai-wait');
+
+        Ext.Ajax.request({
+            url: Config.ai.entry,
+            params: params,
+            success: function(r) {
+                var d = false;
+                try { d = Ext.decode(r.responseText); } catch (e) { d = false; }
+                me.setBusy(false);
+                done.call(me, d && typeof d === 'object' ? d : { success: false, message: _('Админка не ответила') });
+            },
+            failure: function() {
+                me.setBusy(false);
+                done.call(me, { success: false, message: _('Админка не ответила') });
+            }
+        });
+    },
+
+    setBusy: function(busy) {
+        this.busy = busy;
+        this.phrase.setDisabled(busy);
+        this.askBtn.setDisabled(busy);
+    },
+
+    /** Что ждёт подтверждения после перезагрузки страницы */
+    restore: function() {
+        var me = this;
+
+        Ext.Ajax.request({
+            url: Config.ai.entry,
+            params: { action: 'pending' },
+            success: function(r) {
+                var d = false;
+                try { d = Ext.decode(r.responseText); } catch (e) { d = false; }
+                if (!d || !d.pending || !d.pending.tool) return;
+
+                var p = d.pending;
+                var shown = p.shown || {};
+                var left = Config.ai.ttl - (Math.floor(Date.now() / 1000) - (p.at || 0));
+
+                me.showAnswer({
+                    success: true,
+                    needs_confirm: true,
+                    message: shown.message || _('Команда ждёт подтверждения'),
+                    changes: shown.changes,
+                    target: shown.target,
+                    expires_in: left > 0 ? left : 0
+                });
+            }
+        });
+    },
+
+    /** Ответ модели и строки модулей попадают в историю текстом, а не разметкой */
+    encode: function(v) {
+        return Ext.util.Format.htmlEncode(v === undefined || v === null ? '' : String(v));
+    },
+
+    /** Значение в строку: объект - JSON, остальное - как есть */
+    text: function(v) {
+        return v && typeof v === 'object' ? Ext.encode(v) : String(v === undefined || v === null ? '' : v);
+    },
+
+    /** Ссылка только на свой сайт либо http(s): чужие схемы в адрес не берут */
+    safeHref: function(v) {
+        v = String(v || '');
+        return v.charAt(0) === '/' || /^https?:\/\//i.test(v) ? v : '';
+    },
+
+    /** Сообщение в истории: своя фраза - справа, ответ ассистента - слева */
+    addUser: function(text) {
+        this.addMsg(text, 'ai-user');
+    },
+
+    addMsg: function(text, cls) {
+        this.history.add(Ext.create('Ext.Component', {
+            cls: 'ai-msg ' + (cls || ''),
+            html: '<div class="ai-msg-inner">' + this.encode(text) + '</div>'
+        }));
+        this.scrollBottom();
+    },
+
+    /** Готовый HTML: собирают только свои функции, чужие значения внутри закодированы */
+    addRaw: function(html, cls) {
+        this.history.add(Ext.create('Ext.Component', {
+            cls: 'ai-block ' + (cls || ''),
+            html: html
+        }));
+        this.scrollBottom();
+    },
+
+    scrollBottom: function() {
+        var el = this.history.el;
+        el.scrollTo('b', el.dom.scrollHeight, false);
+    },
+
+    /** Ссылка на запись: bo_url открывает карточку админки, href - страницу модуля */
+    linkHtml: function(row) {
+        var label = row.name || row.title || row.alias || row.id || '';
+        var href = this.safeHref(row.href || row.link);
+
+        if (row.bo_url) {
+            return '<a href="#" class="ai-object" onclick="Cetera.getApplication().openBoLink(\'' + this.encode(row.bo_url) + '\');return false;">' + this.encode(label || row.bo_url) + '</a>';
+        }
+        if (!href) {
+            return '';
+        }
+        return '<a href="' + this.encode(href) + '" class="ai-object" target="_blank">' + this.encode(label || href) + '</a>';
+    },
+
+    /** Ответ на команду: сообщение, изменения, найденный объект и кнопки подтверждения */
+    showAnswer: function(res) {
+        var me = this;
+
+        this.addMsg(res.message || (res.success ? '' : _('Админка не ответила')),
+            res.success ? 'ai-ok' : 'ai-bad');
+
+        if (res.errors) {
+            this.history.add(this.errorsGrid(res.errors));
+        }
+        if (res.target) {
+            var a = this.linkHtml(res.target);
+            if (a) this.addRaw('<div class="ai-line"><b>' + this.encode(_('Найдено') + ': ') + '</b>' + a + '</div>');
+        }
+        if (res.changes && res.changes.length) {
+            this.history.add(this.changesGrid(res.changes));
+        }
+        if (res.needs_confirm) {
+            this.confirmRow(res);
+        }
+        if (res.command) {
+            this.addRaw('<div class="ai-json">' + this.encode(res.command.tool + ' ' + Ext.encode(res.command.args || {})) + '</div>');
+        }
+        if (res.result) {
+            this.showResult(res.result);
+        }
+        this.scrollBottom();
+    },
+
+    /** Список команд и сущностей модулей */
+    showCommands: function(res) {
+        var me = this;
+
+        this.addMsg(_('Доступные команды'), 'ai-ok');
+
+        var commands = res.commands || [];
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['tool', 'title', 'read_only'],
+            data: commands
+        });
+        this.history.add(Ext.create('Ext.grid.Panel', {
+            cls: 'ai-changes',
+            border: false,
+            height: Math.min(commands.length * 26 + 30, 300),
+            store: store,
+            columns: [
+                { header: _('Команда'), dataIndex: 'tool', width: 170, renderer: function(v) { return me.cell(v); } },
+                {
+                    header: _('Описание'), dataIndex: 'title', flex: 1,
+                    renderer: function(v, md, record) {
+                        return me.cell(v) + (record.get('read_only') ? '' : ' (' + me.encode(_('меняет данные')) + ')');
+                    }
+                }
+            ]
+        }));
+
+        if (res.entities && res.entities.length) {
+            var html = '<div class="ai-line"><b>' + this.encode(_('Записи модулей')) + '</b></div>';
+            Ext.each(res.entities, function(e) {
+                var fields = (e.search && e.search.fields) || [];
+                html += '<div class="ai-line">' + me.encode(e.name) + ' - ' + me.encode((e.title || '') + (fields.length ? ': ' + fields.join(', ') : '')) + '</div>';
+            });
+            this.addRaw(html);
+        }
+        this.scrollBottom();
+    },
+
+    /** Результат читающей команды: списки строк и остальные значения */
+    showResult: function(data) {
+        var me = this;
+        var html = '';
+
+        Ext.Object.each(data, function(name, value) {
+            if (name === 'message' || name === 'success' || name === 'changes') return;
+
+            if (Ext.isArray(value)) {
+                if (!value.length) return;
+                html += '<div class="ai-line">' + me.encode(_('Записей') + ': ' + value.length) + '</div>';
+                Ext.each(value.slice(0, 20), function(row) {
+                    if (!row || typeof row !== 'object') return;
+                    var line = me.linkHtml(row);
+                    if (!line) line = me.encode(row.name || row.title || row.alias || row.id);
+                    if (row.material_type) line += ' - ' + me.encode(row.material_type);
+                    if (Ext.isDefined(row.materials)) line += ' - ' + me.encode(row.materials);
+                    html += '<div class="ai-line">' + line + '</div>';
+                });
+                if (value.length > 20) html += '<div class="ai-wait">' + me.encode(Ext.String.format(_('и ещё {n}'), { n: value.length - 20 })) + '</div>';
+                return;
+            }
+            if (Ext.isObject(value)) {
+                var a = me.linkHtml(value);
+                if (a) html += '<div class="ai-line">' + a + '</div>';
+                return;
+            }
+            html += '<div class="ai-line">' + me.encode(name + ': ' + me.text(value)) + '</div>';
+        });
+
+        if (html) this.addRaw(html);
+    },
+
+    /** Кнопки подтверждения: исполняют ровно то, что лежит в сеансе */
+    confirmRow: function(res) {
+        var me = this;
+        var wait = _('Команда ждёт подтверждения');
+        if (res.expires_in) wait += ', ' + _('осталось секунд') + ': ' + res.expires_in;
+
+        this.history.add(Ext.create('Ext.container.Container', {
+            cls: 'ai-actions',
+            layout: { type: 'hbox', align: 'middle' },
+            items: [
+                Ext.create('Ext.Button', { text: _('Подтвердить'), handler: me.onConfirm, scope: me }),
+                Ext.create('Ext.Button', { text: _('Отменить'), margin: '0 0 0 6', handler: me.onCancel, scope: me }),
+                Ext.create('Ext.Component', { html: me.encode(wait), cls: 'ai-wait', margin: '0 0 0 10' })
+            ]
+        }));
+        this.scrollBottom();
+    },
+
+    /** Список изменений: Поле / Было / Станет */
+    changesGrid: function(rows) {
+        var me = this;
+        var data = [];
+
+        Ext.each(rows, function(row) {
+            if (!row || typeof row !== 'object') return;
+            data.push([row.title || row.field || '', me.text(row.from), me.text(row.to)]);
+        });
+
+        return Ext.create('Ext.grid.Panel', {
+            cls: 'ai-changes',
+            border: false,
+            height: Math.min(data.length * 26 + 30, 170),
+            store: Ext.create('Ext.data.Store', { fields: ['field', 'from', 'to'], data: data }),
+            columns: [
+                { header: _('Поле'), dataIndex: 'field', width: 120, renderer: function(v) { return me.cell(v); } },
+                { header: _('Было'), dataIndex: 'from', width: 110, renderer: function(v) { return me.cell(v); } },
+                { header: _('Станет'), dataIndex: 'to', flex: 1, renderer: function(v) { return me.cell(v); } }
+            ]
+        });
+    },
+
+    /** Ошибки команды: поле и что с ним не так */
+    errorsGrid: function(map) {
+        var me = this;
+        var rows = [];
+
+        Ext.Object.each(map, function(name, value) {
+            rows.push([name, Ext.isArray(value) ? value.join('; ') : me.text(value)]);
+        });
+
+        return Ext.create('Ext.grid.Panel', {
+            cls: 'ai-changes',
+            border: false,
+            height: Math.min(rows.length * 26 + 30, 150),
+            store: Ext.create('Ext.data.Store', { fields: ['field', 'error'], data: rows }),
+            columns: [
+                { header: _('Поле'), dataIndex: 'field', width: 120, renderer: function(v) { return me.cell(v); } },
+                { header: _('Сообщение'), dataIndex: 'error', flex: 1, renderer: function(v) { return me.cell(v); } }
+            ]
+        });
+    },
+
+    /** Значение ячейки таблицы: только текст, без разметки */
+    cell: function(value) {
+        return this.encode(value);
+    }
+});

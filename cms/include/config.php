@@ -150,6 +150,12 @@ Config = {
 		permissions: {
 			PERM_CAT_ADMIN: <?php echo PERM_CAT_ADMIN; ?>
 		},
+		
+		// ИИ-ассистент: включён настройкой ai_assistant, панель строит cms/app/ai/Panel.js
+		ai: <?php echo \Cetera\Ai\Assistant::enabled() ? json_encode([
+			'entry' => '/' . CMS_DIR . '/include/action_ai.php',
+			'ttl'   => \Cetera\Ai\Assistant::CONFIRM_TTL,
+		], JSON_UNESCAPED_SLASHES) : 'false'; ?>,
         
         // Массив редакторов полей
         fieldEditors: [],

@@ -1,0 +1,81 @@
+/* ИИ-ассистент в правом сайдбаре: история чатом, ввод снизу */
+
+.ai-panel .ai-history {
+    background: #fff;
+}
+
+.ai-msg {
+    margin-bottom: 8px;
+}
+
+.ai-msg .ai-msg-inner {
+    display: inline-block;
+    max-width: 100%;
+    padding: 7px 10px;
+    border: 1px solid buttonface;
+    background: #efffef;
+    font-size: 12px;
+    line-height: 16px;
+    word-wrap: break-word;
+}
+
+.ai-msg.ai-user {
+    text-align: right;
+}
+
+.ai-msg.ai-user .ai-msg-inner {
+    background: #eef2fb;
+    text-align: left;
+}
+
+.ai-msg.ai-bad .ai-msg-inner {
+    background: #ffefef;
+}
+
+.ai-msg.ai-intro .ai-msg-inner,
+.ai-msg.ai-wait .ai-msg-inner {
+    background: #f6f6f6;
+}
+
+.ai-msg.ai-wait .ai-msg-inner {
+    color: #777;
+}
+
+.ai-actions {
+    margin: 4px 0 8px;
+}
+
+.ai-line {
+    font-size: 12px;
+    padding: 2px 0;
+}
+
+.ai-json {
+    margin: 4px 0;
+    padding: 6px;
+    background: #f6f6f6;
+    font-size: 11px;
+    white-space: pre-wrap;
+}
+
+.ai-wait {
+    color: #999;
+    font-size: 12px;
+}
+
+.ai-changes {
+    margin: 6px 0;
+}
+
+.ai-object {
+    text-decoration: underline;
+}
+
+.ai-input {
+    border-top: 1px solid #e0e0e0;
+    background: #f6f6f6;
+}
+
+.ai-input textarea {
+    font-size: 12px;
+}

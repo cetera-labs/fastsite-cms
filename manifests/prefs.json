@@ -540,7 +540,7 @@
             "key": "setup_theme",
             "documented": false,
             "readIn": [
-                "cms/include/welcome_new.php:50"
+                "cms/include/welcome_new.php:24"
             ],
             "readCount": 1
         },

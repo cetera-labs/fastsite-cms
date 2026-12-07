@@ -355,6 +355,16 @@ final class AiAssistantTest extends TestCase
         return (string) $response->getBody();
     }
 
+    /** Конфиг админки: скрипт Config, который читает интерфейс */
+    private function configJs(): string
+    {
+        $response = $this->client()->get('/cms/config.php', ['cookies' => $this->editorJar()]);
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+
+        return (string) $response->getBody();
+    }
+
     /** Публикует ли материал сейчас - читают строку таблицы, а не ответ */
     private function isPublished(int $id): bool
     {
@@ -758,36 +768,47 @@ final class AiAssistantTest extends TestCase
     }
 
     /**
-     * Поле ввода, кнопка и область результата живут на вкладке «Добро пожаловать», а логика
-     * остаётся на сервере: вкладка обращается ко входу action_ai.php теми же действиями, что
-     * исполняют эти тесты, и показывает ответ. При выключенном ассистенте поля нет.
+     * Интерфейс ассистента переехал с вкладки «Добро пожаловать» в правый сайдбар админки
+     * (cms/app/ai/Panel.js, регион east у Cetera.Viewport). Вкладка осталась сведениями о
+     * системе, а панель спрашивает вход action_ai.php теми же действиями, что исполняют эти
+     * тесты. Адрес входа конфиг админки отдаёт, только когда ассистент включён.
      */
-    public function testWelcomeTabAsksTheEntry(): void
+    public function testPanelAsksTheEntry(): void
     {
         $this->enableAssistant(false);
 
+        $config = $this->configJs();
+
+        $this->assertStringNotContainsString('action_ai.php', $config, 'Конфиг отдаёт адрес выключенного ассистента');
+
         $page = $this->welcome();
 
-        $this->assertStringNotContainsString('ai-phrase', $page, 'Вкладка просит задание выключенного ассистента');
-        $this->assertStringNotContainsString('action_ai.php', $page);
+        $this->assertStringNotContainsString('ai-phrase', $page, 'Вкладка всё ещё держит поле ассистента');
+        $this->assertStringNotContainsString('action_ai.php', $page, 'Вкладка всё ещё держит вход ассистента');
 
         $this->enableAssistant();
+
+        $config = $this->configJs();
+
+        $this->assertStringContainsString('/cms/include/action_ai.php', $config, 'Конфиг не отдаёт адрес входа ассистента');
 
         $page = $this->welcome();
 
         $this->assertDoesNotMatchRegularExpression('/(Fatal error|Warning|Notice|Deprecated):/i', $page,
-            'Вкладка ассистента сломала страницу приветствия');
-        $this->assertStringContainsString('id="ai-phrase"', $page, 'Поля ввода на вкладке нет');
-        $this->assertStringContainsString('id="ai-answer"', $page, 'Области результата на вкладке нет');
-        $this->assertStringContainsString('/cms/include/action_ai.php', $page, 'Вкладка не обращается ко входу ассистента');
+            'Вкладка «Добро пожаловать» сломана после переноса ассистента');
+
+        $panel = (string) file_get_contents(TEST_SRC . '/cms/app/ai/Panel.js');
+
+        $this->assertStringContainsString("inputId: 'ai-phrase'", $panel, 'Панель не держит поле ввода');
+        $this->assertStringContainsString("id: 'ai-answer'", $panel, 'Панель не держит область результата');
 
         foreach (['ask', 'confirm', 'cancel', 'pending', 'tools'] as $action) {
-            $this->assertStringContainsString("action: '" . $action . "'", $page,
-                'Вкладка не использует действие ' . $action);
+            $this->assertStringContainsString("action: '" . $action . "'", $panel,
+                'Панель не использует действие ' . $action);
         }
 
-        $this->assertStringContainsString('openBoLink', $page, 'Найденную запись вкладка не предлагает открыть');
-        $this->assertStringContainsString('res.needs_confirm', $page, 'Вкладка не ждёт ответа на предложение записать');
+        $this->assertStringContainsString('openBoLink', $panel, 'Найденную запись панель не предлагает открыть');
+        $this->assertStringContainsString('res.needs_confirm', $panel, 'Панель не ждёт ответа на предложение записать');
     }
 
     // ------------------------------------------------- разговор с моделью (CCTM-1638)

@@ -19,6 +19,8 @@
   иначе `Cetera.widget.<Имя>` (`widget/Panel.js`). Параметры виджетов — в `manifests/widgets.json`.
 - `fo/` — встраивание админки во фронт-офис (`Application::showAdminPanel()` и `cms/admin-panel.js`).
 - `ux/` — самописные расширения ExtJS.
+- `ai/` — ИИ-ассистент в правом сайдбаре: `Cetera.ai.Panel` (регион east у `Cetera.Viewport`),
+  вход — `cms/include/action_ai.php`, включают настройкой `ai_assistant`.
 
 ## Данные и текст
 

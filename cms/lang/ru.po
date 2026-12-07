@@ -2534,6 +2534,86 @@ msgstr ""
 msgid "Вы были успешно зарегистрированы!"
 msgstr ""
 
+#: app/ai/Panel.js:19
+msgid "Ассистент админки"
+msgstr ""
+
+#: app/ai/Panel.js:54
+msgid "Например: снять с публикации новость про выставку"
+msgstr ""
+
+#: app/ai/Panel.js:68
+msgid "Выполнить"
+msgstr ""
+
+#: app/ai/Panel.js:91
+msgid "Какие команды доступны"
+msgstr ""
+
+#: app/ai/Panel.js:106
+msgid "Опишите задание словами: какую запись найти и что в ней поменять. Команду подбирает модель, а исполняет админка от вашего имени. Правку ассистент показывает до записи."
+msgstr ""
+
+#: app/ai/Panel.js:149
+msgid "Ассистент думает…"
+msgstr ""
+
+#: app/ai/Panel.js:158 app/ai/Panel.js:162
+msgid "Админка не ответила"
+msgstr ""
+
+#: app/ai/Panel.js:192 app/ai/Panel.js:361
+msgid "Команда ждёт подтверждения"
+msgstr ""
+
+#: app/ai/Panel.js:270
+msgid "Найдено"
+msgstr ""
+
+#: app/ai/Panel.js:291
+msgid "Доступные команды"
+msgstr ""
+
+#: app/ai/Panel.js:304
+msgid "Команда"
+msgstr ""
+
+#: app/ai/Panel.js:308
+msgid "меняет данные"
+msgstr ""
+
+#: app/ai/Panel.js:315
+msgid "Записи модулей"
+msgstr ""
+
+#: app/ai/Panel.js:335
+msgid "Записей"
+msgstr ""
+
+#: app/ai/Panel.js:344
+msgid "и ещё {n}"
+msgstr ""
+
+#: app/ai/Panel.js:362
+msgid "осталось секунд"
+msgstr ""
+
+#: app/ai/Panel.js:368
+msgid "Подтвердить"
+msgstr ""
+
+#: app/ai/Panel.js:369
+msgid "Отменить"
+msgstr ""
+
+#: app/ai/Panel.js:392
+msgid "Было"
+msgstr ""
+
+#: app/ai/Panel.js:393
+msgid "Станет"
+msgstr ""
+
 #~ msgid "Ошибка создания класса"
 #~ msgstr "Ошибка создания класса"
 
