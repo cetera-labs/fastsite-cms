@@ -8,7 +8,7 @@ $r = $application->getDbConnection()->executeQuery( 'SELECT * FROM widgets WHERE
 while($f = $r->fetch())
 {
 
-    $f['params'] = unserialize($f['params']);
+    $f['params'] = unserialize($f['params'], array('allowed_classes' => false));
     $f['widgetDisabled'] = (bool)$f['widgetDisabled'];
     $data[] = $f;
     
