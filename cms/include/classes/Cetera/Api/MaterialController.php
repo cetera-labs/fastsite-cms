@@ -176,7 +176,7 @@ class MaterialController extends AbstractController
                 'dry_run'  => true,
                 'catalog'  => Content::catalog($catalog),
                 'changes'  => Content::changes(null, $prepared['fields'], $od, $catalog),
-                'message'  => 'Материал создан не будет: в запросе dry_run',
+                'message'  => 'Это предпросмотр (dry_run): материал ещё не создан',
             ]);
         }
 
@@ -287,7 +287,7 @@ class MaterialController extends AbstractController
                 'dry_run' => true,
                 'data'    => Content::material($m),
                 'changes' => Content::changes($m, ['type' => $bits], $od, $catalog),
-                'message' => 'Публикацию меняю только без параметра dry_run',
+                'message' => 'Это предпросмотр (dry_run): публикацию ещё не меняли',
             ]);
         }
 
@@ -328,7 +328,7 @@ class MaterialController extends AbstractController
                 'data'      => Content::material($m),
                 'catalog'   => Content::catalog($catalog),
                 'changes'   => Content::copyChanges($m, $from, $catalog, $m->copyAlias((int)$catalog->id)),
-                'message'   => 'Копию создам в разделе "'.$catalog->name.'" без параметра dry_run',
+                'message'   => 'Это предпросмотр (dry_run): копия появится в разделе "'.$catalog->name.'"',
             ]);
         }
 
@@ -365,7 +365,7 @@ class MaterialController extends AbstractController
                 'success'   => true,
                 'dry_run'   => true,
                 'will_delete' => [Content::material($m)],
-                'message'   => 'Удалю материал без параметра dry_run',
+                'message'   => 'Это предпросмотр (dry_run): материал ещё не удалён',
             ]);
         }
 
@@ -436,7 +436,7 @@ class MaterialController extends AbstractController
                 'dry_run' => true,
                 'data'    => Content::material($m),
                 'changes' => Content::changes($m, $prepared['fields'], $od, $to),
-                'message' => 'Материал изменён не будет: в запросе dry_run',
+                'message' => 'Это предпросмотр (dry_run): материал ещё не изменён',
             ]);
         }
 

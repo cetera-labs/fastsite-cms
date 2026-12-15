@@ -35,6 +35,9 @@ Ext.define('Cetera.ai.Panel', {
     /** Кадры спиннера строки ожидания, их крутят таймером, пока идёт запрос */
     waitFrames: ['|', '/', '-', '\\'],
 
+    /** Строка подтверждения, у которой идёт отсчёт: её снимают с новой командой */
+    confirming: null,
+
     initComponent: function() {
 
         // история ответов: id ai-answer и класс ai-msg нужны e2e-сценарию
@@ -133,12 +136,14 @@ Ext.define('Cetera.ai.Panel', {
     /** Подтверждает отложенную команду: исполняют то, что лежит в сеансе */
     onConfirm: function() {
         if (this.busy) return;
+        this.resolveConfirm();
         this.request({ action: 'confirm' }, this.showAnswer);
     },
 
     /** Снимает отложенную команду */
     onCancel: function() {
         if (this.busy) return;
+        this.resolveConfirm();
         this.request({ action: 'cancel' }, this.canceled);
     },
 
@@ -276,6 +281,7 @@ Ext.define('Cetera.ai.Panel', {
 
     onDestroy: function() {
         this.stopWait();
+        this.stopConfirm();
         this.callParent();
     },
 
@@ -379,8 +385,11 @@ Ext.define('Cetera.ai.Panel', {
         var me = this;
         var html = '';
 
+        // технические ключи ответа контроллера в диалог не пишут
+        var skip = { message: 1, success: 1, changes: 1, dry_run: 1, errors: 1, tool: 1 };
+
         Ext.Object.each(data, function(name, value) {
-            if (name === 'message' || name === 'success' || name === 'changes') return;
+            if (skip[name]) return;
 
             if (Ext.isArray(value)) {
                 if (!value.length) return;
@@ -410,19 +419,78 @@ Ext.define('Cetera.ai.Panel', {
     /** Кнопки подтверждения: исполняют ровно то, что лежит в сеансе */
     confirmRow: function(res) {
         var me = this;
-        var wait = _('Команда ждёт подтверждения');
-        if (res.expires_in) wait += ', ' + _('осталось секунд') + ': ' + res.expires_in;
+        var left = res.expires_in || 0;
+        var label = Ext.create('Ext.Component', {
+            html: me.encode(me.waitText(left)),
+            cls: 'ai-wait',
+            margin: '0 0 0 10'
+        });
+        var ok = Ext.create('Ext.Button', { text: _('Подтвердить'), handler: me.onConfirm, scope: me });
+        var no = Ext.create('Ext.Button', { text: _('Отменить'), margin: '0 0 0 6', handler: me.onCancel, scope: me });
+
+        // в сеансе живёт одна команда: прежняя строка подтверждения сыграна
+        this.resolveConfirm();
 
         this.history.add(Ext.create('Ext.container.Container', {
             cls: 'ai-actions',
             layout: { type: 'hbox', align: 'middle' },
-            items: [
-                Ext.create('Ext.Button', { text: _('Подтвердить'), handler: me.onConfirm, scope: me }),
-                Ext.create('Ext.Button', { text: _('Отменить'), margin: '0 0 0 6', handler: me.onCancel, scope: me }),
-                Ext.create('Ext.Component', { html: me.encode(wait), cls: 'ai-wait', margin: '0 0 0 10' })
-            ]
+            items: [ok, no, label]
         }));
+
+        this.confirming = { label: label, buttons: [ok, no], left: left };
+        if (left > 0) {
+            this.confirming.task = Ext.TaskManager.start({ interval: 1000, scope: me, run: me.tickConfirm });
+        } else {
+            this.expireConfirm();
+        }
         this.scrollBottom();
+    },
+
+    /** Фраза строки подтверждения: сколько секунд осталось либо о том, что срок вышел */
+    waitText: function(left) {
+        return left > 0
+            ? _('Команда ждёт подтверждения') + ', ' + _('осталось секунд') + ': ' + left
+            : _('Команда устарела, назовите её заново');
+    },
+
+    /** Секунда отсчёта: строка подтверждения живёт, пока не вышел её срок */
+    tickConfirm: function() {
+        if (!this.confirming) return;
+
+        this.confirming.left--;
+        if (this.confirming.left > 0) {
+            if (this.confirming.label.el) this.confirming.label.update(this.encode(this.waitText(this.confirming.left)));
+            return;
+        }
+        this.expireConfirm();
+    },
+
+    /** Срок вышел: сервер команду уже не исполнит, кнопки гаснут */
+    expireConfirm: function() {
+        var p = this.confirming;
+
+        if (!p) return;
+        this.stopConfirm();
+        p.label.update(this.encode(this.waitText(0)));
+        p.label.addCls('ai-expired');
+        Ext.each(p.buttons, function(button) { button.setDisabled(true); });
+    },
+
+    /** Снимает отсчёт подтверждения, не трогая строку в истории */
+    stopConfirm: function() {
+        if (!this.confirming || !this.confirming.task) return;
+        Ext.TaskManager.stop(this.confirming.task);
+        this.confirming.task = null;
+    },
+
+    /** Команду подтвердили либо сняли: отсчёт больше не нужен, кнопки строки гаснут */
+    resolveConfirm: function() {
+        var p = this.confirming;
+
+        if (!p) return;
+        this.stopConfirm();
+        Ext.each(p.buttons, function(button) { button.setDisabled(true); });
+        this.confirming = null;
     },
 
     /** Список изменений: Поле / Было / Станет */
@@ -432,7 +500,12 @@ Ext.define('Cetera.ai.Panel', {
 
         Ext.each(rows, function(row) {
             if (!row || typeof row !== 'object') return;
-            data.push([row.title || row.field || '', me.text(row.from), me.text(row.to)]);
+            // store ExtJS 4 связывает значения по именам полей, массив он не разбирает
+            data.push({
+                field: row.title || row.field || '',
+                from: me.text(row.from),
+                to: me.text(row.to)
+            });
         });
 
         return Ext.create('Ext.grid.Panel', {
@@ -454,7 +527,7 @@ Ext.define('Cetera.ai.Panel', {
         var rows = [];
 
         Ext.Object.each(map, function(name, value) {
-            rows.push([name, Ext.isArray(value) ? value.join('; ') : me.text(value)]);
+            rows.push({ field: name, error: Ext.isArray(value) ? value.join('; ') : me.text(value) });
         });
 
         return Ext.create('Ext.grid.Panel', {

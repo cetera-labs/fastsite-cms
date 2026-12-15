@@ -1149,10 +1149,13 @@ class Tools
         // эти колонки описывают следующие две строки или не описывают раздел вовсе
         $service = ['link', 'server', 'autoalias', 'autoalias_type', 'typ'];
         $changes = [];
+        // поле уже названо строкой ниже: полный перебор не должен повторять его
+        $named = [];
 
         foreach (['name' => 'Название', 'alias' => 'Alias'] as $field => $title) {
             if (isset($will[$field]) && $will[$field] !== '') {
                 $changes[] = ['field' => $field, 'title' => $title, 'from' => null, 'to' => $will[$field]];
+                $named[$field] = true;
             }
         }
 
@@ -1166,7 +1169,7 @@ class Tools
         }
 
         foreach ($will as $field => $value) {
-            if (in_array($field, $service, true) || is_array($value) || (string)$value === '') {
+            if (isset($named[$field]) || in_array($field, $service, true) || is_array($value) || (string)$value === '') {
                 continue;
             }
 

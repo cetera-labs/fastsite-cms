@@ -83,6 +83,11 @@
     font-size: 12px;
 }
 
+/* срок подтверждения вышел: строка заметнее, кнопки рядом гаснут */
+.ai-wait.ai-expired {
+    color: #b94a48;
+}
+
 .ai-changes {
     margin: 6px 0;
 }

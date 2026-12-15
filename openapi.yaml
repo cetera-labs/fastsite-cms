@@ -4359,7 +4359,7 @@ components:
           link: 0
           autoalias: 0
           server: 0
-        message: "Раздел создан не будет: в запросе dry_run"
+        message: "Это предпросмотр (dry_run): раздел ещё не создан"
     post-catalog-create-occupied-alias:
       description: POST /api/catalog/create - с токеном, ответ 422
       value:
@@ -4447,7 +4447,7 @@ components:
             materials: 0
             drafts: 0
             subsections: 0
-        message: "Раздел удалён не будет: в запросе dry_run"
+        message: "Это предпросмотр (dry_run): раздел ещё не удалён"
     post-catalog-move:
       description: POST /api/catalog/move - с токеном, ответ 200
       value:
@@ -4697,7 +4697,7 @@ components:
             title: Название
             from: Архив 2026
             to: Архив
-        message: "Раздел изменён не будет: в запросе dry_run"
+        message: "Это предпросмотр (dry_run): раздел ещё не изменён"
     post-get-token:
       description: POST /api/getToken - без токена, ответ 200
       value:
@@ -4936,7 +4936,7 @@ components:
             title: Автор
             from: null
             to: 1
-        message: "Материал создан не будет: в запросе dry_run"
+        message: "Это предпросмотр (dry_run): материал ещё не создан"
     post-material-delete:
       description: POST /api/material/delete - с токеном, ответ 200
       value:
@@ -5179,7 +5179,7 @@ components:
             title: Публикация
             from: опубликован
             to: опубликован
-        message: "Материал изменён не будет: в запросе dry_run"
+        message: "Это предпросмотр (dry_run): материал ещё не изменён"
     post-user-auth:
       description: POST /api/user/auth - без токена, ответ 200
       value:

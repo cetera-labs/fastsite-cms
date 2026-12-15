@@ -157,7 +157,7 @@ curl -X POST https://site.example/api/material/update \
         { "field": "catalog_id", "title": "Раздел", "from": 288,                 "to": 288 },
         { "field": "publish", "title": "Публикация", "from": "черновик",          "to": "черновик" }
     ],
-    "message": "Материал изменён не будет: в запросе dry_run"
+    "message": "Это предпросмотр (dry_run): материал ещё не изменён"
 }
 ```
 

@@ -163,7 +163,7 @@ alias или номером.
 {
     "success": true,
     "dry_run": true,
-    "message": "Материал создан не будет: в запросе dry_run",
+    "message": "Это предпросмотр (dry_run): материал ещё не создан",
     "changes": [
         { "field": "name",  "title": "Заголовок", "from": null, "to": "Как собрать урожай" },
         { "field": "alias", "title": "Alias",     "from": null, "to": "harvest" },

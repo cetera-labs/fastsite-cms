@@ -577,6 +577,13 @@ final class AiAssistantTest extends TestCase
 
         $this->assertArrayHasKey('name', $changes, 'Раздел без записи не показан: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
         $this->assertSame('materials', $changes['type']['to'] ?? null, 'Тип материалов в подтверждении не назван');
+
+        // строку правки читают по имени поля, поэтому поле не должно повторяться
+        $fields = array_column((array) ($data['changes'] ?? []), 'field');
+
+        $this->assertSame(array_values(array_unique($fields)), $fields, 'Таблица правок повторила поле: ' . json_encode($fields, JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('предпросмотр', (string) ($data['message'] ?? ''), 'Сухой прогон назван отказом: ' . ($data['message'] ?? ''));
+
         $this->assertSame($before, $this->countSections(), 'Сухой прогон создал раздел');
 
         $pending = $this->bo(['action' => 'pending']);
