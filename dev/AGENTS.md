@@ -2,13 +2,19 @@
 
 Docker-окружение, в котором CMS из репозитория стоит на чистом сайте. Команды запускаются из
 корня репозитория в Git Bash, WSL или Linux: `sh dev/dev.sh <команда>`, `make <команда>` —
-обёртка над теми же командами. Подробности и подводные камни — `dev/README.md`.
+обёртка над теми же командами; на Windows — `dev\dev.ps1` в PowerShell. Подробности и
+подводные камни — `dev/README.md`.
 
 ## Файлы
 
 - `dev.sh` — команды: `up`, `down`, `reset`, `build`, `install`, `test`, `phpstan`, `manifests`,
   `spec`, `spec-capture`, `e2e`, `shots`, `bash`, `mysql`, `logs`, `ps`, `php`. У `test`, `phpstan`,
   `manifests`, `spec-capture` и `php` аргументы уходят внутрь контейнера.
+- `dev.ps1` — тот же набор для PowerShell: вызывает `docker compose` напрямую, без Git Bash.
+  Флаг `-Wsl` в начале строки передаёт команду `dev.sh` внутри WSL (нужен WSL 2 с интеграцией
+  Docker). Блока `param` здесь нет намеренно: PowerShell теряет короткие флаги вроде `-v` и `-g`
+  в именованных аргументах, а через `$args` они уходят как есть; файл без UTF-8 BOM PowerShell 5.1
+  читает в CP1251, где байт `0x82` из русской буквы — кавычка, и файл не разбирается.
 - `docker-compose.yml` — `php` (php-fpm), `nginx`, `db` (MariaDB), `mailcatcher`, `memcached`,
   `e2e`, `shots` (служба снимков для MCP-инструмента `screenshot`, профиль `e2e`). Репозиторий
   подмонтирован в `/var/www/site/vendor/cetera-labs/cetera-cms`.
