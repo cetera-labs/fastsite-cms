@@ -8,6 +8,19 @@ Docker-окружение, в котором CMS из этого репозит�
 sh dev/dev.sh up      # первый запуск: composer install, сборка www, установка CMS (~1,5 мин)
 ```
 
+На Windows те же команды даёт `dev/dev.ps1` — он вызывает `docker compose` напрямую,
+Git Bash и WSL не нужны:
+
+```powershell
+.\dev\dev.ps1 up                  # первый запуск: сборка сайта и установка CMS
+.\dev\dev.ps1 test --filter Http
+$env:DEV_PHP_VERSION = '8.2-fpm'; .\dev\dev.ps1 reset
+```
+
+Флаг `-Wsl` в начале строки прогоняет команду через `dev.sh` внутри WSL. Нужен дистрибутив
+версии 2 с включённой интеграцией в Docker Desktop: на WSL 1 Linux-версии `docker` в
+дистрибутиве нет, а `docker.exe` из Windows не понимает пути `/mnt/...`, которые даёт `dev.sh`.
+
 | Адрес | Что там |
 |---|---|
 | http://localhost:8090/ | сайт (фронт-офис) |
