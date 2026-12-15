@@ -85,10 +85,10 @@ Ext.define('Cetera.ai.Panel', {
             items: [this.phrase, this.askBtn]
         });
 
-        // кнопка списка команд - в шапке панели
+        // кнопка списка команд - в футере панели, под полем ввода
         this.dockedItems = [{
             xtype: 'toolbar',
-            dock: 'top',
+            dock: 'bottom',
             border: false,
             items: ['->', {
                 xtype: 'button',
