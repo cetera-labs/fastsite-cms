@@ -42,6 +42,9 @@ use PHPUnit\Framework\TestCase;
  * записывающую команду отклоняет сервер, поэтому тест проверяет отказ и через вход action_ai.php,
  * и напрямую действием confirm - так видно, что режим нельзя снять запросом из браузера.
  *
+ * Со CCTM-1656 сбой модели перестаёт быть тупиком: ответ несёт фразу и флаг retry, и панель
+ * кладёт кнопку «Повтор» - тест смотрит, какие сбои так помечают, а какие нет.
+ *
  * Тест заводит раздел, материал и учётку редактора, и убирает их за собой.
  */
 final class AiAssistantTest extends TestCase
@@ -909,6 +912,8 @@ final class AiAssistantTest extends TestCase
         $this->assertStringContainsString('openBoLink', $panel, 'Найденную запись панель не предлагает открыть');
         $this->assertStringContainsString('res.needs_confirm', $panel, 'Панель не ждёт ответа на предложение записать');
         $this->assertStringContainsString('Только чтение', $panel, 'Панель не даёт переключить режим чтения');
+        $this->assertStringContainsString('res.retry', $panel, 'Панель не смотрит на предложение повторить');
+        $this->assertStringContainsString("_('Повтор')", $panel, 'Панель не даёт повторить сбой модели');
     }
 
     // ------------------------------------------------- разговор с моделью (CCTM-1638)
@@ -1054,14 +1059,17 @@ final class AiAssistantTest extends TestCase
     {
         $chatter = json_encode(['choices' => [['message' => ['content' => 'Сейчас всё сделаю']]]], JSON_UNESCAPED_UNICODE);
 
+        // третьим элементом - предлагать ли редактору повторить фразу тем же запросом
         $cases = [
-            [new Response(200, [], ''), 'пустой ответ'],
-            [new Response(200, [], '<html>шлюз не нашёл модель</html>'), 'не JSON'],
-            [new Response(503, [], 'Сервис временно недоступен'), 'ответила 503'],
-            [new Response(200, [], '{"choices":[]}'), 'нет текста'],
-            [new Response(200, [], '{"choices":[{"message":{"role":"assistant"}}]}'), 'нет текста'],
-            [new Response(200, [], $chatter), 'не назвала команду'],
-            [new ConnectException('домен не находится', new Request('POST', 'https://model.invalid')), 'не ответила'],
+            [new Response(200, [], ''), 'пустой ответ', true],
+            [new Response(200, [], '<html>шлюз не нашёл модель</html>'), 'не JSON', true],
+            [new Response(503, [], 'Сервис временно недоступен'), 'ответила 503', true],
+            [new Response(200, [], '{"choices":[]}'), 'нет текста', true],
+            [new Response(200, [], '{"choices":[{"message":{"role":"assistant"}}]}'), 'нет текста', true],
+            [new Response(200, [], $chatter), 'не назвала команду', true],
+            [new ConnectException('домен не находится', new Request('POST', 'https://model.invalid')), 'не ответила', true],
+            [new Response(401, [], 'invalid api key'), 'ответила 401', false],
+            [new Response(403, [], 'access denied'), 'ответила 403', false],
         ];
 
         foreach ($cases as $n => $case) {
@@ -1069,6 +1077,8 @@ final class AiAssistantTest extends TestCase
 
             $this->assertFalse($reply['success'], 'Ответ ' . ($n + 1) . ' провайдер счёл удачным');
             $this->assertStringContainsString($case[1], (string) $reply['message'], 'Про ответ ' . ($n + 1) . ' сказали не то');
+            $this->assertSame($case[2], !empty($reply['retry']),
+                'Повтор предложен не для того случая (ответ ' . ($n + 1) . ')');
         }
 
         $reply = $this->provider([new Response(500, [], str_repeat('подробности ', 300))])
@@ -1087,6 +1097,7 @@ final class AiAssistantTest extends TestCase
         $this->assertFalse($reply['success']);
         $this->assertStringContainsString('отказалась', (string) $reply['message']);
         $this->assertStringContainsString('в задании нет названия материала', (string) $reply['message']);
+        $this->assertEmpty($reply['retry'] ?? false, 'Отказ модели предлагают повторить тем же запросом');
 
         $reply = $this->provider([new Response(401, [], 'invalid api key: ключ-теста-9e1f')])
             ->reply('Сними публикацию', []);
@@ -1094,6 +1105,40 @@ final class AiAssistantTest extends TestCase
         $this->assertFalse($reply['success']);
         $this->assertStringNotContainsString('ключ-теста-9e1f', (string) $reply['message'], 'Ключ доступа ушёл в ответ');
         $this->assertStringContainsString('***', (string) $reply['message']);
+    }
+
+    /**
+     * Сбой модели редактор повторяет одной кнопкой (CCTM-1656): ответ несёт ту же фразу и флаг
+     * retry, чтобы панель не заставляла набирать задание заново. Настроенность модели и её отказ
+     * повтором не снимаются - редактор правит не фразу.
+     */
+    public function testModelFailureOffersRetry(): void
+    {
+        $this->enableAssistant();
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([
+            new ConnectException('домен не находится', new Request('POST', 'https://model.invalid')),
+        ]));
+
+        $data = $assistant->ask('найди материалы про отчёт');
+
+        $this->assertFalse($data['success'], 'Сбой модели пришёл как ответ');
+        $this->assertStringContainsString('Модель не ответила', (string) $data['message']);
+        $this->assertTrue($data['retry'] ?? false, 'Ассистент не предложил повторить фразу');
+        $this->assertSame('найди материалы про отчёт', $data['phrase'] ?? null,
+            'Ответ не вернул фразу - панели нечего слать заново');
+
+        $refusal = json_encode(['tool' => '', 'reason' => 'в задании нет названия материала'], JSON_UNESCAPED_UNICODE);
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([$this->completion($refusal)]));
+
+        $data = $assistant->ask('сними публикацию');
+
+        $this->assertFalse($data['success']);
+        $this->assertFalse($data['retry'] ?? false, 'Отказ модели ассистент предлагает повторить');
+        $this->assertSame('сними публикацию', $data['phrase'] ?? null);
     }
 
     /** Команду только для чтения модель получает сразу, как и названную вручную */

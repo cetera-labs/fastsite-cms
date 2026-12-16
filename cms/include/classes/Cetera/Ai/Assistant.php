@@ -195,7 +195,8 @@ class Assistant
      * не объяснить, что редактор просил и что модель решила.
      *
      * @param string $phrase задание, написанное текстом
-     * @return array<string,mixed> ответ run() с добавленными phrase, command и model
+     * @return array<string,mixed> ответ run() с добавленными phrase, command и model;
+     *         если модель молчит, ответ несёт phrase и retry - интерфейс предлагает повтор
      * @api
      */
     public function ask(string $phrase): array
@@ -214,7 +215,14 @@ class Assistant
             $message = (string) ($reply['message'] ?? 'Модель не ответила');
             $this->journal(EVENT_CORE_AI_ERROR, 'Фраза "' . self::quote($phrase) . '": ' . $message);
 
-            return ['success' => false, 'tool' => '', 'phrase' => $phrase, 'message' => $message];
+            return [
+                'success' => false,
+                'tool'    => '',
+                'phrase'  => $phrase,
+                'message' => $message,
+                // повтор шлёт модели ту же фразу: её правка причину сбоя не меняет
+                'retry'   => !empty($reply['retry']),
+            ];
         }
 
         $command = (array) $reply['command'];

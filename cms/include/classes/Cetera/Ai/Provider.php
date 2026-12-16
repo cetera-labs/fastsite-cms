@@ -117,7 +117,7 @@ class Provider
      * @param string $phrase задание, написанное текстом
      * @param array $definitions описания инструментов сайта из Cetera\Mcp\Tools
      * @param array $context разделы, типы материалов и сущности, подходящие фразе (Cetera\Ai\Context)
-     * @return array<string,mixed> success, command, text, model, reason, message
+     * @return array<string,mixed> success, command, text, model, reason, message, retry
      * @api
      */
     public function reply(string $phrase, array $definitions, array $context = []): array
@@ -187,36 +187,41 @@ class Provider
         }
         catch (\Throwable $e) {
             // guzzle называет причину: адрес не найден, ответ не пришёл, кончился таймаут
-            return $this->failure('Модель не ответила: ' . $this->safe($e->getMessage()));
+            return $this->failure('Модель не ответила: ' . $this->safe($e->getMessage()), true);
         }
 
         $code = (int) $response->getStatusCode();
         $body = (string) $response->getBody();
 
         if ($code < 200 || $code >= 300) {
-            return $this->failure('Модель ответила ' . $code . ': ' . $this->excerpt($body));
+            // повтор предлагают при 429 и ошибках самой службы: она может освободиться,
+            // а отказ по ключу или правам повтор не меняет
+            return $this->failure(
+                'Модель ответила ' . $code . ': ' . $this->excerpt($body),
+                $code === 429 || $code >= 500
+            );
         }
 
         if (trim($body) === '') {
-            return $this->failure('Модель вернула пустой ответ');
+            return $this->failure('Модель вернула пустой ответ', true);
         }
 
         $data = json_decode($body, true);
 
         if (!is_array($data)) {
-            return $this->failure('Модель ответила не JSON: ' . $this->excerpt($body));
+            return $this->failure('Модель ответила не JSON: ' . $this->excerpt($body), true);
         }
 
         $content = self::content($data);
 
         if ($content === null) {
-            return $this->failure('В ответе модели нет текста: ' . $this->excerpt($body));
+            return $this->failure('В ответе модели нет текста: ' . $this->excerpt($body), true);
         }
 
         $command = self::command($content);
 
         if ($command === null) {
-            return $this->failure('Модель не назвала команду сайта: ' . $this->excerpt($content));
+            return $this->failure('Модель не назвала команду сайта: ' . $this->excerpt($content), true);
         }
 
         if ($command['tool'] === '') {
@@ -385,12 +390,25 @@ class Provider
     }
 
     /**
+     * Ответ модели, который не стал командой.
+     *
+     * Флаг retry говорит интерфейсу, что причину правит не пользователь: адрес не найден,
+     * служба отвечает ошибкой или прислала непонятное. Такую фразу предлагают повторить.
+     * Отказ модели и её ненастроенность повтором не снимаются, поэтому там флага нет.
+     *
      * @param string $message
+     * @param bool $retry повторять ли запрос
      * @return array<string,mixed>
      */
-    private function failure(string $message): array
+    private function failure(string $message, bool $retry = false): array
     {
-        return ['success' => false, 'message' => $this->safe($message)];
+        $out = ['success' => false, 'message' => $this->safe($message)];
+
+        if ($retry) {
+            $out['retry'] = true;
+        }
+
+        return $out;
     }
 
     /**

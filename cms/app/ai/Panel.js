@@ -16,6 +16,9 @@
  * Кнопка «Только чтение» в футере переключает режим, который держит сервер: панель только
  * просит его поменять и встаёт на сторону ответа, а записывающую команду отклоняет
  * Cetera\Ai\Assistant - прямым запросом режим не обойти.
+ *
+ * Если модель не ответила по причине, которую редактор не правит, сервер помечает ответ флагом retry,
+ * а панель кладёт строку с кнопкой «Повтор»: она шлёт модели ту же фразу, вводить её заново не нужно.
  */
 Ext.define('Cetera.ai.Panel', {
     extend: 'Ext.panel.Panel',
@@ -44,6 +47,12 @@ Ext.define('Cetera.ai.Panel', {
 
     /** Режим «Только чтение»: его флаг лежит в сеансе админки, панель только показывает его */
     readOnly: false,
+
+    /** Фраза, отправленная модели последней: по ней и предлагают повтор */
+    lastAsk: '',
+
+    /** Живая строка с кнопкой «Повтор»: её снимают с новым ответом */
+    repeating: null,
 
     initComponent: function() {
 
@@ -142,6 +151,16 @@ Ext.define('Cetera.ai.Panel', {
 
         this.phrase.setValue('');
         this.phrase.focus();
+        this.addUser(phrase);
+        this.lastAsk = phrase;
+        this.request({ action: 'ask', phrase: phrase }, this.showAnswer);
+    },
+
+    /** Повтор шлёт модели ту же фразу: её не нужно вводить заново */
+    onRetry: function(phrase) {
+        if (this.busy) return;
+
+        this.resolveRetry();
         this.addUser(phrase);
         this.request({ action: 'ask', phrase: phrase }, this.showAnswer);
     },
@@ -365,8 +384,15 @@ Ext.define('Cetera.ai.Panel', {
     showAnswer: function(res) {
         var me = this;
 
+        // прежний «Повтор» сыгран: на экране уже другой ответ
+        this.resolveRetry();
+
         this.addMsg(res.message || (res.success ? '' : _('Админка не ответила')),
             res.success ? 'ai-ok' : 'ai-bad');
+
+        if (!res.success && res.retry) {
+            this.retryRow(res.phrase || this.lastAsk);
+        }
 
         if (res.errors) {
             this.history.add(this.errorsGrid(res.errors));
@@ -539,6 +565,39 @@ Ext.define('Cetera.ai.Panel', {
         this.stopConfirm();
         Ext.each(p.buttons, function(button) { button.setDisabled(true); });
         this.confirming = null;
+    },
+
+    /** Строка «Повтор»: модель не ответила, и причину правит не редактор */
+    retryRow: function(phrase) {
+        var me = this;
+
+        if (!phrase) return;
+
+        this.resolveRetry();
+
+        var again = Ext.create('Ext.Button', {
+            text: _('Повтор'),
+            handler: function() { me.onRetry(phrase); },
+            scope: me
+        });
+
+        this.history.add(Ext.create('Ext.container.Container', {
+            cls: 'ai-actions',
+            layout: { type: 'hbox', align: 'middle' },
+            items: [again]
+        }));
+
+        this.repeating = { button: again };
+        this.scrollBottom();
+    },
+
+    /** Кнопку «Повтор» нажали либо пришёл другой ответ: строка больше не нужна */
+    resolveRetry: function() {
+        var p = this.repeating;
+
+        if (!p) return;
+        p.button.setDisabled(true);
+        this.repeating = null;
     },
 
     /** Список изменений: Поле / Было / Станет */
