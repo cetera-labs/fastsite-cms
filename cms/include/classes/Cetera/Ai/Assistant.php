@@ -195,8 +195,9 @@ class Assistant
      * не объяснить, что редактор просил и что модель решила.
      *
      * @param string $phrase задание, написанное текстом
-     * @return array<string,mixed> ответ run() с добавленными phrase, command и model;
-     *         если модель молчит, ответ несёт phrase и retry - интерфейс предлагает повтор
+     * @return array<string,mixed> ответ run() с добавленными phrase, command и model; если модель
+     *         спросила или ответила вместо команды, ответ несёт её текст; если модель молчит,
+     *         ответ несёт phrase и retry - интерфейс предлагает повтор
      * @api
      */
     public function ask(string $phrase): array
@@ -222,6 +223,25 @@ class Assistant
                 'message' => $message,
                 // повтор шлёт модели ту же фразу: её правка причину сбоя не меняет
                 'retry'   => !empty($reply['retry']),
+            ];
+        }
+
+        // вопрос или ответ модели: команды в решении нет, и текст уходит редактору как есть
+        if (!isset($reply['command'])) {
+            $text = (string) ($reply['text'] ?? '');
+
+            $this->journal(EVENT_CORE_AI_COMMAND, 'Фраза "' . self::quote($phrase) . '" -> '
+                . self::quote((string) ($reply['type'] ?? '')) . ': ' . self::quote($text));
+
+            return [
+                'success' => true,
+                'tool'    => '',
+                'phrase'  => $phrase,
+                'type'    => (string) ($reply['type'] ?? ''),
+                'text'    => $text,
+                // панель покажет текст обычным сообщением, до разбора диалога она его не ждёт
+                'message' => $text,
+                'model'   => (string) ($reply['model'] ?? ''),
             ];
         }
 
