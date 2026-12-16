@@ -12,6 +12,10 @@
  *
  * Панель появляется, только когда ассистента включили настройкой ai_assistant:
  * Cetera.Viewport смотрит на Config.ai, который кладёт cms/include/config.php.
+ *
+ * Кнопка «Только чтение» в футере переключает режим, который держит сервер: панель только
+ * просит его поменять и встаёт на сторону ответа, а записывающую команду отклоняет
+ * Cetera\Ai\Assistant - прямым запросом режим не обойти.
  */
 Ext.define('Cetera.ai.Panel', {
     extend: 'Ext.panel.Panel',
@@ -37,6 +41,9 @@ Ext.define('Cetera.ai.Panel', {
 
     /** Строка подтверждения, у которой идёт отсчёт: её снимают с новой командой */
     confirming: null,
+
+    /** Режим «Только чтение»: его флаг лежит в сеансе админки, панель только показывает его */
+    readOnly: false,
 
     initComponent: function() {
 
@@ -88,12 +95,24 @@ Ext.define('Cetera.ai.Panel', {
             items: [this.phrase, this.askBtn]
         });
 
-        // кнопка списка команд - в футере панели, под полем ввода
+        // переключатель режима и кнопка списка команд - в футере панели, под полем ввода
+        this.readOnly = !!(Config.ai && Config.ai.read_only);
+
+        this.readonlyBtn = Ext.create('Ext.Button', {
+            itemId: 'readonly',
+            text: _('Только чтение'),
+            scale: 'small',
+            enableToggle: true,
+            pressed: this.readOnly,
+            handler: this.toggleReadOnly,
+            scope: this
+        });
+
         this.dockedItems = [{
             xtype: 'toolbar',
             dock: 'bottom',
             border: false,
-            items: ['->', {
+            items: [this.readonlyBtn, '->', {
                 xtype: 'button',
                 itemId: 'tools',
                 text: _('Какие команды доступны'),
@@ -147,6 +166,31 @@ Ext.define('Cetera.ai.Panel', {
         this.request({ action: 'cancel' }, this.canceled);
     },
 
+    /** Просит сервер переключить режим «Только чтение»: новый режим - обратный включённому */
+    toggleReadOnly: function(button) {
+        var me = this;
+        var on = !this.readOnly;
+
+        // идёт запрос: сервер ответит позже, а кнопка уже переключилась - вернуть её на место
+        if (this.busy) {
+            button.toggle(this.readOnly);
+            return;
+        }
+
+        this.request({ action: 'readonly', value: on ? 1 : 0 }, function(res) {
+            // сервер отвечает своим режимом: отказ возвращает кнопку на прежнюю сторону
+            me.setReadOnlyMode(res.read_only);
+            me.addMsg(res.message || _('Админка не ответила'), res.success ? 'ai-ok' : 'ai-bad');
+        });
+    },
+
+    /** Ставит переключатель по ответу сервера: отказ вернуть режим не оставляет кнопку нажатой */
+    setReadOnlyMode: function(on) {
+        this.readOnly = !!on;
+        // toggle() не вызывает handler: кнопка просто встаёт на сторону сервера
+        if (this.readonlyBtn) this.readonlyBtn.toggle(this.readOnly);
+    },
+
     canceled: function(res) {
         this.addMsg(res.message || _('Админка не ответила'), 'ai-bad');
     },
@@ -192,7 +236,11 @@ Ext.define('Cetera.ai.Panel', {
             success: function(r) {
                 var d = false;
                 try { d = Ext.decode(r.responseText); } catch (e) { d = false; }
-                if (!d || !d.pending || !d.pending.tool) return;
+                if (!d) return;
+
+                // режим могли переключить в другой вкладке - панель сверяется с сервером
+                if (typeof d.read_only !== 'undefined') me.setReadOnlyMode(d.read_only);
+                if (!d.pending || !d.pending.tool) return;
 
                 var p = d.pending;
                 var shown = p.shown || {};

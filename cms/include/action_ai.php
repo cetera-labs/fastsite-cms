@@ -15,6 +15,9 @@ namespace Cetera;
  * Подтверждение берут из сеанса, а не из повторного запроса: исполняют ровно то, что
  * показали редактору вместе со списком изменений.
  *
+ * Действие readonly переключает режим «Только чтение»: его флаг тоже лежит в сеансе, и
+ * записывающую команду ассистент отклоняет на сервере, а не в интерфейсе.
+ *
  * @package FastsiteCMS
  * @version $Id$
  * @copyright 2000-2026 Cetera labs (http://www.cetera.ru)
@@ -32,16 +35,26 @@ if (Ai\Assistant::enabled()) {
         // список доступных команд - его показывает интерфейс и по нему сверяются тесты
         case 'tools':
             $res = [
-                'success'  => true,
-                'commands' => $assistant->summary(),
+                'success'   => true,
+                'commands'  => $assistant->summary(),
                 // записи модулей вне материалов: их ищут командой find_entities
-                'entities' => array_values($assistant->entities()),
+                'entities'  => array_values($assistant->entities()),
+                'read_only' => Ai\Assistant::readOnly(),
             ];
             break;
 
         // что ждёт подтверждения после перезагрузки вкладки
         case 'pending':
-            $res = ['success' => true, 'pending' => $assistant->pending()];
+            $res = [
+                'success'   => true,
+                'pending'   => $assistant->pending(),
+                'read_only' => Ai\Assistant::readOnly(),
+            ];
+            break;
+
+        // переключатель режима «Только чтение» на тулбаре панели
+        case 'readonly':
+            $res = $assistant->setReadOnly(!empty($_REQUEST['value']) && $_REQUEST['value'] !== '0');
             break;
 
         case 'cancel':

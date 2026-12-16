@@ -153,8 +153,10 @@ Config = {
 		
 		// ИИ-ассистент: включён настройкой ai_assistant, панель строит cms/app/ai/Panel.js
 		ai: <?php echo \Cetera\Ai\Assistant::enabled() ? json_encode([
-			'entry' => '/' . CMS_DIR . '/include/action_ai.php',
-			'ttl'   => \Cetera\Ai\Assistant::CONFIRM_TTL,
+			'entry'     => '/' . CMS_DIR . '/include/action_ai.php',
+			'ttl'       => \Cetera\Ai\Assistant::CONFIRM_TTL,
+			// режим «Только чтение»: его флаг лежит в сеансе редактора
+			'read_only' => \Cetera\Ai\Assistant::readOnly() ? 1 : 0,
 		], JSON_UNESCAPED_SLASHES) : 'false'; ?>,
         
         // Массив редакторов полей

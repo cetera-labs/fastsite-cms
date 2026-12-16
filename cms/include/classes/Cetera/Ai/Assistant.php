@@ -33,6 +33,10 @@ use Cetera\User;
  * админку, а доступ к разделу проверяет контроллер API. Правка уходит в обычный журнал
  * аудита с автором и меткой команды - см. mark().
  *
+ * Редактор может включить режим «Только чтение» (readOnly()): флаг держат в сеансе админки,
+ * поэтому браузером его не снять. В этом режиме записывающую команду не исполняют и не
+ * кладут её ждать подтверждения - читающие команды работают как работали.
+ *
  * Записывающую команду показывают до исполнения: сначала dry_run того же контроллера и
  * список изменений, затем подтверждение того же пользователя. Подтверждённую команду берут
  * из сеанса, а не из нового запроса: иначе клиент подставил бы то, что не показывали.
@@ -54,6 +58,9 @@ class Assistant
 
     /** Ключ сеанса, в котором лежит ожидающая подтверждения команда */
     private const PENDING = 'ai_pending';
+
+    /** Ключ сеанса, в котором держат режим «Только чтение» */
+    private const READONLY = 'ai_readonly';
 
     /** @var User пользователь админки, от имени которого идут правки */
     private $user;
@@ -88,6 +95,22 @@ class Assistant
     public static function enabled(): bool
     {
         return (bool) Application::getInstance()->getVar(self::PREF);
+    }
+
+    /**
+     * Включён ли режим «Только чтение» в сеансе редактора.
+     *
+     * Флаг держат на сервере, а не в браузере: переключатель панели только просит его
+     * поменять, и одним запросом режим нельзя ни снять, ни обойти.
+     *
+     * @return bool
+     * @api
+     */
+    public static function readOnly(): bool
+    {
+        $session = Application::getInstance()->getSession();
+
+        return $session ? !empty($session[self::READONLY]) : false;
     }
 
     /**
@@ -244,6 +267,9 @@ class Assistant
      * прогоняют с dry_run и кладут в сеанс: ответ просит подтверждения, а повторный вызов
      * с $confirmed = true исполняет то, что лежит в сеансе, а не то, что прислали снова.
      *
+     * В режиме «Только чтение» записывающую команду не исполняют: dry_run тоже не нужен,
+     * потому что подтверждать после него было бы нечего.
+     *
      * @param array $command вид {"tool":..., "args":...}
      * @param bool $confirmed 1 - подтвердить отложенную команду, $command не смотрят
      * @return array<string,mixed> success, tool, message, changes, needs_confirm, errors
@@ -267,6 +293,10 @@ class Assistant
 
         if (!empty($definition['annotations']['readOnlyHint'])) {
             return $this->execute($name, $args);
+        }
+
+        if (self::readOnly()) {
+            return $this->refused($name);
         }
 
         $answer = $this->execute($name, array_merge($args, ['dry_run' => 1]));
@@ -298,6 +328,10 @@ class Assistant
     public function confirm(): array
     {
         $pending = $this->pending();
+
+        if (self::readOnly()) {
+            return $this->refused((string) ($pending['tool'] ?? ''));
+        }
 
         if ($pending === null) {
             return ['success' => false, 'tool' => '', 'message' => 'Ни одна команда не ждёт подтверждения'];
@@ -351,6 +385,67 @@ class Assistant
         $pending = $session ? $session[self::PENDING] : null;
 
         return is_array($pending) && isset($pending['tool']) ? $pending : null;
+    }
+
+    /**
+     * Включает и выключает режим «Только чтение».
+     *
+     * Включение снимает команду, которая ждёт подтверждения: её показали в другом режиме,
+     * и подтверждать её после переключения редактор уже не собирался.
+     *
+     * @param bool $on
+     * @return array<string,mixed> success, read_only, message
+     * @api
+     */
+    public function setReadOnly(bool $on): array
+    {
+        $session = Application::getInstance()->getSession();
+
+        if (!$session) {
+            return [
+                'success'   => false,
+                'read_only' => $this->readOnly(),
+                'message'   => 'Режим не переключён: нет сеанса админки, в котором его держат',
+            ];
+        }
+
+        if ($on) {
+            $session[self::READONLY] = true;
+        }
+        else {
+            unset($session[self::READONLY]);
+        }
+
+        $dropped = $on ? $this->erase() : false;
+
+        $message = $on
+            ? ($dropped
+                ? 'Режим «Только чтение» включён: ожидающую команду снял'
+                : 'Режим «Только чтение» включён: ассистент читает данные, но не меняет их')
+            : 'Режим «Только чтение» выключен: правка снова просит подтверждения';
+
+        $this->journal(EVENT_CORE_AI_COMMAND, $message);
+
+        return ['success' => true, 'read_only' => $on, 'message' => $message];
+    }
+
+    /**
+     * Отказ записывать в режиме «Только чтение».
+     *
+     * Команду не исполняют и в сеанс не кладут: кнопки подтверждения в ответ нет, и прямым
+     * запросом confirm() такая команда тоже не пройдёт.
+     *
+     * @param string $name имя команды, которую не исполнили
+     * @return array<string,mixed>
+     */
+    private function refused(string $name): array
+    {
+        return [
+            'success'   => false,
+            'tool'      => $name,
+            'read_only' => true,
+            'message'   => 'Режим «Только чтение» включён: данные сайта не меняю',
+        ];
     }
 
     // ----------------------------------------------------------------- internals

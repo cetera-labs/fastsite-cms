@@ -230,7 +230,7 @@ class CatalogController extends AbstractController
                 'dry_run'     => true,
                 'parent'      => Content::catalog($parent),
                 'will_create' => $will,
-                'message'     => 'Это предпросмотр (dry_run): раздел ещё не создан',
+                'message'     => 'Это предпросмотр: раздел ещё не создан',
             ]);
         }
 
@@ -342,7 +342,7 @@ class CatalogController extends AbstractController
                 'dry_run' => true,
                 'data'    => Content::section($c, true),
                 'changes' => [$this->moving($c, $dest)],
-                'message' => 'Это предпросмотр (dry_run): раздел ещё не перемещён',
+                'message' => 'Это предпросмотр: раздел ещё не перемещён',
             ]);
         }
 
@@ -410,7 +410,7 @@ class CatalogController extends AbstractController
                         'to'    => (int)$c->tag,
                     ],
                 ],
-                'message' => 'Это предпросмотр (dry_run): порядок разделов ещё не изменён',
+                'message' => 'Это предпросмотр: порядок разделов ещё не изменён',
             ]);
         }
 
@@ -477,7 +477,7 @@ class CatalogController extends AbstractController
                 'success'     => true,
                 'dry_run'     => true,
                 'will_create' => $will,
-                'message'     => 'Это предпросмотр (dry_run): копию раздела ещё не создали',
+                'message'     => 'Это предпросмотр: копию раздела ещё не создали',
             ]);
         }
 
@@ -514,7 +514,7 @@ class CatalogController extends AbstractController
                 'success'     => true,
                 'dry_run'     => true,
                 'will_delete' => $will,
-                'message'     => 'Это предпросмотр (dry_run): раздел ещё не удалён',
+                'message'     => 'Это предпросмотр: раздел ещё не удалён',
             ]);
         }
 
@@ -608,7 +608,7 @@ class CatalogController extends AbstractController
                 'dry_run' => true,
                 'data'    => Content::section($c, true),
                 'changes' => $changes,
-                'message' => 'Это предпросмотр (dry_run): раздел ещё не изменён',
+                'message' => 'Это предпросмотр: раздел ещё не изменён',
             ]);
         }
 

@@ -195,7 +195,7 @@ final class ApiWriteTest extends TestCase
         $this->assertSame(200, $code, $text);
         $this->assertTrue($data['dry_run'], $text);
         $this->assertSame('Раздел без записи', $data['will_create']['name']);
-        $this->assertStringContainsString('dry_run', $data['message']);
+        $this->assertStringContainsString('предпросмотр', $data['message']);
         $this->assertSame($before, $this->countRows('dir_data'), 'dry_run создания добавил строку в dir_data');
 
         [$code, $data, $text] = $this->post('/api/catalog/update', [
@@ -469,7 +469,7 @@ final class ApiWriteTest extends TestCase
 
         $this->assertSame(200, $code, $text);
         $this->assertTrue($data['dry_run'], $text);
-        $this->assertStringContainsString('dry_run', $data['message'], $text);
+        $this->assertStringContainsString('предпросмотр', $data['message'], $text);
 
         $will = array_column((array)$data['will_delete'], null, 'id');
 

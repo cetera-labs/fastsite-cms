@@ -217,7 +217,7 @@ $this->registerMcpTool([
     if (!empty($args['dry_run'])) {
         return \Cetera\Mcp\Tools::result([
             'dry_run' => true,
-            'message' => $t->_('Это предпросмотр (dry_run): цитату ещё не изменили'),
+            'message' => $t->_('Это предпросмотр: цитату ещё не изменили'),
             'changes' => $changes,
             'items'   => $items,
         ]);

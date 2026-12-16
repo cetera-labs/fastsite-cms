@@ -38,6 +38,10 @@ use PHPUnit\Framework\TestCase;
  * команды несёт ссылку записи в админке. Настройку ai_assistant тест возвращает как нашёл -
  * на dev-сайте её ставит dev/bin/api-user.php, и на этом же сайте поле вкладки смотрит e2e.
  *
+ * Со CCTM-1655 к этому добавляется режим «Только чтение»: его флаг лежит в сеансе редактора, и
+ * записывающую команду отклоняет сервер, поэтому тест проверяет отказ и через вход action_ai.php,
+ * и напрямую действием confirm - так видно, что режим нельзя снять запросом из браузера.
+ *
  * Тест заводит раздел, материал и учётку редактора, и убирает их за собой.
  */
 final class AiAssistantTest extends TestCase
@@ -716,6 +720,94 @@ final class AiAssistantTest extends TestCase
         $this->assertTrue($this->isPublished($other), 'Подтверждение тронуло материал, которого не показывали');
     }
 
+    // ------------------- режим «Только чтение» (CCTM-1655)
+
+    /**
+     * Режим «Только чтение» держит сеанс админки: записывающую команду ассистент отклоняет,
+     * читающую исполняет как раньше, и прямым подтверждением правку не провести.
+     */
+    public function testReadOnlyModeRefusesWrites(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $data = $this->bo(['action' => 'readonly', 'value' => 1]);
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - режим не включился');
+        $this->assertTrue($data['read_only'], 'Ответ не назвал включённый режим');
+
+        $data = $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertFalse($data['success'], 'В режиме чтения записывающую команду исполнили');
+        $this->assertTrue($data['read_only'] ?? false, 'Отказ не упомянул режим чтения');
+        $this->assertArrayNotHasKey('needs_confirm', $data, 'В режиме чтения правку предложили подтвердить');
+        $this->assertArrayNotHasKey('dry_run', $data, 'В режиме чтения команда дошла до сухого прогона');
+        $this->assertNull($this->bo(['action' => 'pending'])['pending'], 'В режиме чтения команду отложили в сеанс');
+        $this->assertTrue($this->isPublished($id), 'В режиме чтения сняли публикацию');
+
+        // режим про правки, а не про доступ к данным: поиск остаётся
+        $read = $this->command('find_materials', ['q' => 'Материал ассистента']);
+
+        $this->assertTrue($read['success'], (string) ($read['message'] ?? '') . ' - в режиме чтения не работает поиск');
+
+        $confirmed = $this->bo(['action' => 'confirm']);
+
+        $this->assertFalse($confirmed['success'], 'Прямое подтверждение провело запись в режиме чтения');
+        $this->assertTrue($this->isPublished($id), 'Прямое подтверждение сняло публикацию');
+
+        $data = $this->bo(['action' => 'readonly', 'value' => 0]);
+
+        $this->assertFalse($data['read_only'], 'Режим не выключился');
+
+        $again = $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertTrue($again['success'], (string) ($again['message'] ?? '') . ' - после выключения режима команда не прошла');
+        $this->assertTrue($again['needs_confirm'] ?? false, 'После выключения режима правку не показали');
+
+        $this->bo(['action' => 'cancel']);
+    }
+
+    /** Включение режима снимает команду, которая ждёт подтверждения */
+    public function testReadOnlyModeDropsPendingCommand(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertSame('update_material', $this->bo(['action' => 'pending'])['pending']['tool'] ?? null,
+            'Команда не легла в сеанс до переключения режима');
+
+        $data = $this->bo(['action' => 'readonly', 'value' => 1]);
+
+        $this->assertStringContainsString('снял', $data['message'], 'Ответ не сказал про снятую команду');
+        $this->assertNull($this->bo(['action' => 'pending'])['pending'], 'Включение режима оставило команду в сеансе');
+        $this->assertTrue($this->isPublished($id), 'Включение режима записало правку');
+
+        $this->bo(['action' => 'readonly', 'value' => 0]);
+    }
+
+    /** Конфиг админки отдаёт состояние режима вместе с адресом входа: панель стартует с ним */
+    public function testConfigCarriesReadOnlyMode(): void
+    {
+        $this->enableAssistant();
+
+        $this->assertMatchesRegularExpression('/"read_only":0/', $this->configJs(),
+            'Конфиг не сообщает выключенный режим чтения');
+
+        $this->bo(['action' => 'readonly', 'value' => 1]);
+
+        try {
+            $this->assertMatchesRegularExpression('/"read_only":1/', $this->configJs(),
+                'Конфиг не заметил включённый режим чтения');
+        } finally {
+            $this->bo(['action' => 'readonly', 'value' => 0]);
+        }
+
+        $this->assertMatchesRegularExpression('/"read_only":0/', $this->configJs(),
+            'Конфиг не заметил выключенный режим чтения');
+    }
+
     // ------------------- ссылка в админке и вкладка (CCTM-1641)
 
     /**
@@ -809,13 +901,14 @@ final class AiAssistantTest extends TestCase
         $this->assertStringContainsString("inputId: 'ai-phrase'", $panel, 'Панель не держит поле ввода');
         $this->assertStringContainsString("id: 'ai-answer'", $panel, 'Панель не держит область результата');
 
-        foreach (['ask', 'confirm', 'cancel', 'pending', 'tools'] as $action) {
+        foreach (['ask', 'confirm', 'cancel', 'pending', 'tools', 'readonly'] as $action) {
             $this->assertStringContainsString("action: '" . $action . "'", $panel,
                 'Панель не использует действие ' . $action);
         }
 
         $this->assertStringContainsString('openBoLink', $panel, 'Найденную запись панель не предлагает открыть');
         $this->assertStringContainsString('res.needs_confirm', $panel, 'Панель не ждёт ответа на предложение записать');
+        $this->assertStringContainsString('Только чтение', $panel, 'Панель не даёт переключить режим чтения');
     }
 
     // ------------------------------------------------- разговор с моделью (CCTM-1638)

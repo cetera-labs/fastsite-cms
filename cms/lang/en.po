@@ -2717,87 +2717,91 @@ msgstr "Required fields"
 msgid "Вы были успешно зарегистрированы!"
 msgstr "You have been successfully registered!"
 
-#: app/ai/Panel.js:19
+#: app/ai/Panel.js:23
 msgid "AI ассистент"
 msgstr "AI assistant"
 
-#: app/ai/Panel.js:61
+#: app/ai/Panel.js:68
 msgid "Например: снять с публикации новость про выставку"
 msgstr "For example: unpublish the news about the exhibition"
 
-#: app/ai/Panel.js:75
+#: app/ai/Panel.js:82
 msgid "Выполнить"
 msgstr "Run"
 
-#: app/ai/Panel.js:99
+#: app/ai/Panel.js:103
+msgid "Только чтение"
+msgstr "Read only"
+
+#: app/ai/Panel.js:118
 msgid "Какие команды доступны"
 msgstr "What commands are available"
 
-#: app/ai/Panel.js:114
+#: app/ai/Panel.js:133
 msgid "Опишите задание словами: какую запись найти и что в ней поменять. Команду подбирает модель, а исполняет админка от вашего имени. Правку ассистент показывает до записи."
 msgstr "Describe the task in your own words: which record to find and what to change in it. The model picks the command, and the admin panel runs it on your behalf. The assistant shows every edit before applying it."
 
-#: app/ai/Panel.js:250
+#: app/ai/Panel.js:298
 msgid "Ассистент думает…"
 msgstr "Assistant is thinking…"
 
-#: app/ai/Panel.js:151 app/ai/Panel.js:169 app/ai/Panel.js:174 app/ai/Panel.js:320
+#: app/ai/Panel.js:183 app/ai/Panel.js:195 app/ai/Panel.js:213 app/ai/Panel.js:218 app/ai/Panel.js:368
 msgid "Админка не ответила"
 msgstr "The admin panel did not respond"
 
-#: app/ai/Panel.js:204 app/ai/Panel.js:452
+#: app/ai/Panel.js:252 app/ai/Panel.js:500
 msgid "Команда ждёт подтверждения"
 msgstr "The command is waiting for confirmation"
 
-#: app/ai/Panel.js:328
+#: app/ai/Panel.js:376
 msgid "Найдено"
 msgstr "Found"
 
-#: app/ai/Panel.js:349
+#: app/ai/Panel.js:397
 msgid "Доступные команды"
 msgstr "Available commands"
 
-#: app/ai/Panel.js:362
+#: app/ai/Panel.js:410
 msgid "Команда"
 msgstr "Command"
 
-#: app/ai/Panel.js:366
+#: app/ai/Panel.js:414
 msgid "меняет данные"
 msgstr "changes data"
 
-#: app/ai/Panel.js:373
+#: app/ai/Panel.js:421
 msgid "Записи модулей"
 msgstr "Module records"
 
-#: app/ai/Panel.js:396
+#: app/ai/Panel.js:444
 msgid "Записей"
 msgstr "Records"
 
-#: app/ai/Panel.js:405
+#: app/ai/Panel.js:453
 msgid "и ещё {n}"
 msgstr "and {n} more"
 
-#: app/ai/Panel.js:452
+#: app/ai/Panel.js:500
 msgid "осталось секунд"
 msgstr "seconds left"
 
-#: app/ai/Panel.js:453
+#: app/ai/Panel.js:501
 msgid "Команда устарела, назовите её заново"
 msgstr "The command has expired, describe it again"
 
-#: app/ai/Panel.js:428
+#: app/ai/Panel.js:476
 msgid "Подтвердить"
 msgstr "Confirm"
 
-#: app/ai/Panel.js:429
+#: app/ai/Panel.js:477
 msgid "Отменить"
 msgstr "Cancel"
 
-#: app/ai/Panel.js:518
+#: app/ai/Panel.js:566
 msgid "Было"
 msgstr "Was"
 
-#: app/ai/Panel.js:519
+#: app/ai/Panel.js:567
 msgid "Станет"
 msgstr "Becomes"
 
