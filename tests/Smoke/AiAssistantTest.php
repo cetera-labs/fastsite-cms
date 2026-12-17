@@ -1044,13 +1044,17 @@ final class AiAssistantTest extends TestCase
             'Ключ ушёл модели, которой его не задавали');
     }
 
-    /** Команду находят в ответе модели: блок кода, пояснения и содержимое списком блоков */
+    /** Команду находят в ответе модели: блок кода, пояснения и прежние форматы ответа */
     public function testProviderReadsCommandFromAnyAnswer(): void
     {
+        Cms::app();
+
         $command = $this->named('get_material', ['id' => 7]);
 
         $answers = [
             $command,
+            json_encode(['tool' => 'get_material', 'args' => ['id' => 7]], JSON_UNESCAPED_UNICODE),
+            json_encode(['commands' => [['tool' => 'get_material', 'args' => ['id' => 7]]]], JSON_UNESCAPED_UNICODE),
             "```json\n" . $command . "\n```",
             "Сейчас посмотрю материал.\n\n" . $command . "\n\nЕсли что-то не так - скажите.",
             $this->named('get_material', json_encode(['id' => 7])),  // аргументы могли прийти строкой
@@ -1201,8 +1205,8 @@ final class AiAssistantTest extends TestCase
     }
 
     /**
-     * Чужой тип решения и несколько решений сразу сервер не исполняет: какое из них взять,
-     * решает не сервер. Повтор предлагают - причину правит не редактор.
+     * Чужой тип, несколько решений и поля разных решений в одном объекте сервер не исполняет:
+     * какое из них взять, решает не сервер. Повтор предлагают - причину правит не редактор.
      */
     public function testProviderRejectsUnknownDecision(): void
     {
@@ -1213,6 +1217,22 @@ final class AiAssistantTest extends TestCase
             [json_encode([
                 ['type' => 'answer', 'text' => 'первое'],
                 ['type' => 'answer', 'text' => 'второе'],
+            ], JSON_UNESCAPED_UNICODE), 'несколько решений'],
+            [json_encode(['commands' => [
+                ['tool' => 'get_material', 'args' => ['id' => 7]],
+                ['tool' => 'get_material', 'args' => ['id' => 8]],
+            ]], JSON_UNESCAPED_UNICODE), 'несколько решений'],
+            [json_encode([
+                'type' => 'tool', 'tool' => 'update_material', 'args' => ['id' => 7], 'text' => 'готово',
+            ], JSON_UNESCAPED_UNICODE), 'несколько решений'],
+            [json_encode([
+                'type' => 'answer', 'text' => 'готово', 'tool' => 'update_material', 'args' => ['id' => 7],
+            ], JSON_UNESCAPED_UNICODE), 'несколько решений'],
+            [json_encode([
+                'tool' => 'update_material', 'args' => ['id' => 7], 'text' => 'готово',
+            ], JSON_UNESCAPED_UNICODE), 'несколько решений'],
+            [json_encode([
+                'type' => 'tool', 'commands' => [['tool' => 'get_material', 'args' => ['id' => 7]]],
             ], JSON_UNESCAPED_UNICODE), 'несколько решений'],
             ['{}', 'неизвестный тип'],
             [$this->said(Provider::TYPE_ANSWER, ''), 'не написала текст'],

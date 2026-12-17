@@ -442,9 +442,9 @@ class Provider
     /**
      * Решение из текста ответа модели: его могут прислать и с пояснением, или в блоке кода.
      *
-     * Ответ старого образца - без типа - разбирают по содержимому: на время рефакторинга модель
-     * ещё может назвать только команду или отказ. Список из нескольких решений отклоняют
-     * целиком, неизвестный тип помечают - и то и другое исполнять нельзя.
+     * Ответ старого образца - без типа или с одной командой в commands - разбирают по содержимому.
+     * Несколько решений и поля разных решений в одном объекте отклоняют целиком: какое из них
+     * исполнять, сервер не выбирает. Неизвестный тип помечают - его тоже исполнять нельзя.
      *
      * @param string $content
      * @return array{type:string,tool:string,args:array,text:string,reason:string,reject:string}|null
@@ -472,11 +472,47 @@ class Provider
 
         $type = strtolower(trim((string) ($data['type'] ?? '')));
 
+        if (array_key_exists('commands', $data) && $reject === '') {
+            $commands = $data['commands'];
+            $mixed = $type !== '' || array_key_exists('tool', $data) || array_key_exists('args', $data)
+                || array_key_exists('text', $data);
+
+            if ($mixed) {
+                $reject = 'several';
+            }
+            elseif (!is_array($commands)) {
+                $reject = 'unknown';
+            }
+            elseif (count($commands) > 1) {
+                $reject = 'several';
+            }
+            elseif (count($commands) === 1) {
+                // прежний формат: одна команда в списке commands
+                $data = (array) reset($commands);
+            }
+            else {
+                $data = [];
+            }
+        }
+
+        // после распаковки commands тип и признаки решения смотрят уже во вложенном объекте
+        $type = strtolower(trim((string) ($data['type'] ?? '')));
+        $hasTool = array_key_exists('tool', $data) || array_key_exists('args', $data);
+        $hasText = array_key_exists('text', $data);
+
         if ($type === '' && $reject === '') {
             // тип не назван: берут по содержимому, как в ответе прежнего образца
             $type = isset($data['tool'])
                 ? self::TYPE_TOOL
                 : (isset($data['text']) ? self::TYPE_ANSWER : '');
+        }
+
+        if ($reject === '' && (
+            ($hasTool && $hasText)
+            || ($type === self::TYPE_TOOL && $hasText)
+            || (in_array($type, [self::TYPE_QUESTION, self::TYPE_ANSWER], true) && $hasTool)
+        )) {
+            $reject = 'several';
         }
 
         if ($reject === '' && !in_array($type, [self::TYPE_TOOL, self::TYPE_QUESTION, self::TYPE_ANSWER], true)) {
