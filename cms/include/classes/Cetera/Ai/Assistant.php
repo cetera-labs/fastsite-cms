@@ -53,6 +53,11 @@ class Assistant
     /** Сколько секунд ждут подтверждения команды */
     public const CONFIRM_TTL = 900;
 
+    /** Сколько решений модели, чтений и секунд допускает один цикл */
+    public const MAX_DECISIONS = 6;
+    public const MAX_READS = 4;
+    public const LOOP_SECONDS = 120;
+
     /** Настройка .prefs, включающая ассистента на сайте */
     public const PREF = 'ai_assistant';
 
@@ -73,6 +78,9 @@ class Assistant
 
     /** @var Provider|null модель, переводящая фразу в команду; тест подставляют свою */
     private $provider;
+
+    /** @var Conversation|null серверная история разговора */
+    private $conversation;
 
     /**
      * @param User|null $user пользователь, чьи права проверяют; по умолчанию вошедший в админку
@@ -186,72 +194,245 @@ class Assistant
         $this->provider = $provider;
     }
 
+    /** Серверная история разговора текущего редактора */
+    public function conversation(): Conversation
+    {
+        if ($this->conversation === null) {
+            $this->conversation = new Conversation($this->user);
+        }
+
+        return $this->conversation;
+    }
+
+    /** Подменить хранилище разговора в тесте */
+    public function setConversation(Conversation $conversation): void
+    {
+        $this->conversation = $conversation;
+    }
+
+    /** История и ожидающая запись для восстановления панели */
+    public function state(): array
+    {
+        $pending = $this->pending();
+        $state = array_merge($this->conversation()->state(), [
+            'pending' => $pending,
+            'read_only' => self::readOnly(),
+        ]);
+
+        // ai_pending главнее истории: команда могла появиться и прямым действием run
+        if ($pending !== null) {
+            $state['state'] = Conversation::AWAITING_CONFIRMATION;
+        }
+
+        return $state;
+    }
+
+    /** Новый диалог; ожидающую запись сначала подтверждают или отменяют */
+    public function reset(?string $dialogId = null, ?int $revision = null): array
+    {
+        if ($conflict = $this->conversation()->accept($dialogId, $revision)) {
+            return $conflict;
+        }
+
+        if ($this->pending() !== null) {
+            return array_merge($this->state(), [
+                'success' => false,
+                'message' => 'Сначала подтвердите или отмените ожидающую правку',
+            ]);
+        }
+
+        $state = $this->conversation()->reset();
+        $state['pending'] = null;
+        $state['read_only'] = self::readOnly();
+
+        return $state;
+    }
+
+    /** Повторяет обращение к модели без новой фразы и повторного чтения */
+    public function retry(?string $dialogId = null, ?int $revision = null): array
+    {
+        if ($conflict = $this->conversation()->accept($dialogId, $revision)) {
+            return $conflict;
+        }
+
+        if ($this->conversation()->status() !== Conversation::AWAITING_RETRY) {
+            return $this->dialog([
+                'success' => false,
+                'message' => 'Сейчас повторять нечего: ассистент ждёт новую фразу',
+            ]);
+        }
+
+        return $this->continueDialog($this->conversation()->lastPhrase());
+    }
+
     /**
-     * Исполняет команду, которую модель составила из фразы редактора.
-     *
-     * Модель отдаёт только команду - её проверяет по реестру инструментов и исполняет тот же
-     * run(), что принимает команду, названную вручную. Свободный текст модели не исполняют.
-     * Фразу и выбранную команду записывают в журнал: правка пришла не из формы, и без записи
-     * не объяснить, что редактор просил и что модель решила.
+     * Добавляет фразу в серверную историю и получает следующее решение модели.
      *
      * @param string $phrase задание, написанное текстом
-     * @return array<string,mixed> ответ run() с добавленными phrase, command и model; если модель
-     *         спросила или ответила вместо команды, ответ несёт её текст; если модель молчит,
-     *         ответ несёт phrase и retry - интерфейс предлагает повтор
+     * @param string|null $dialogId идентификатор диалога из прошлого ответа
+     * @param int|null $revision версия диалога из прошлого ответа
+     * @return array<string,mixed>
      * @api
      */
-    public function ask(string $phrase): array
+    public function ask(string $phrase, ?string $dialogId = null, ?int $revision = null): array
     {
         $phrase = trim($phrase);
-
         if ($phrase === '') {
             return ['success' => false, 'tool' => '', 'message' => 'Нужно написать, что сделать'];
         }
 
-        // контекст фразы даёт модели настоящие id разделов и поля типа - без них она звала бы
-        // get_site_schema на каждый шаг или выдумывала значения
-        $reply = $this->provider()->reply($phrase, $this->tools(), Context::forPhrase($phrase));
+        if ($conflict = $this->conversation()->accept($dialogId, $revision)) {
+            return $conflict;
+        }
 
-        if (empty($reply['success'])) {
-            $message = (string) ($reply['message'] ?? 'Модель не ответила');
-            $this->journal(EVENT_CORE_AI_ERROR, 'Фраза "' . self::quote($phrase) . '": ' . $message);
-
-            return [
+        if ($this->pending() !== null) {
+            return $this->dialog([
                 'success' => false,
-                'tool'    => '',
-                'phrase'  => $phrase,
-                'message' => $message,
-                // повтор шлёт модели ту же фразу: её правка причину сбоя не меняет
-                'retry'   => !empty($reply['retry']),
-            ];
+                'message' => 'Сначала подтвердите или отмените ожидающую правку',
+            ]);
         }
 
-        // вопрос или ответ модели: команды в решении нет, и текст уходит редактору как есть
-        if (!isset($reply['command'])) {
-            $text = (string) ($reply['text'] ?? '');
-
-            $this->journal(EVENT_CORE_AI_COMMAND, 'Фраза "' . self::quote($phrase) . '" -> '
-                . self::quote((string) ($reply['type'] ?? '')) . ': ' . self::quote($text));
-
-            return [
-                'success' => true,
-                'tool'    => '',
-                'phrase'  => $phrase,
-                'type'    => (string) ($reply['type'] ?? ''),
-                'text'    => $text,
-                // панель покажет текст обычным сообщением, до разбора диалога она его не ждёт
-                'message' => $text,
-                'model'   => (string) ($reply['model'] ?? ''),
-            ];
+        try {
+            $this->conversation()->addUser($phrase);
+        }
+        catch (\InvalidArgumentException $e) {
+            return $this->dialog(['success' => false, 'message' => $e->getMessage()]);
         }
 
-        $command = (array) $reply['command'];
-        $answer  = $this->run($command);
+        return $this->continueDialog($phrase);
+    }
 
-        $answer['phrase']  = $phrase;
-        $answer['command'] = $command;
-        $answer['model']   = (string) ($reply['model'] ?? '');
+    /** Ограниченный цикл: чтение возвращается модели, запись останавливается на подтверждении */
+    private function continueDialog(string $phrase): array
+    {
+        $started = microtime(true);
+        $reads = 0;
+        $lastAnswer = null;
+        $lastCommand = null;
 
+        for ($step = 0; $step < self::MAX_DECISIONS; $step++) {
+            if (microtime(true) - $started >= self::LOOP_SECONDS) {
+                return $this->limitDialog();
+            }
+
+            $reply = $this->provider()->complete(
+                $this->conversation()->messages(),
+                $this->tools(),
+                Context::forPhrase($phrase)
+            );
+
+            if (empty($reply['success'])) {
+                return $this->modelFailure($phrase, $reply);
+            }
+
+            if (!isset($reply['command'])) {
+                $text = (string) ($reply['text'] ?? '');
+                $this->conversation()->addDecision($reply);
+                $this->conversation()->awaiting(Conversation::AWAITING_USER);
+                $this->journal(EVENT_CORE_AI_COMMAND, 'Фраза "' . self::quote($phrase) . '" -> '
+                    . self::quote((string) ($reply['type'] ?? '')) . ': ' . self::quote($text));
+
+                $out = [
+                    'success' => true,
+                    'tool' => '',
+                    'phrase' => $phrase,
+                    'type' => (string) ($reply['type'] ?? ''),
+                    'text' => $text,
+                    'message' => $text,
+                    'model' => (string) ($reply['model'] ?? ''),
+                ];
+
+                // до отдельной задачи на панель сохраняем результат последнего чтения:
+                // старый интерфейс покажет его под человеческим ответом модели
+                foreach (['tool', 'result', 'target', 'changes', 'errors', 'dry_run'] as $key) {
+                    if (isset($lastAnswer[$key])) {
+                        $out[$key] = $lastAnswer[$key];
+                    }
+                }
+                if ($lastCommand !== null) {
+                    $out['command'] = $lastCommand;
+                }
+
+                return $this->dialog($out);
+            }
+
+            $command = (array) $reply['command'];
+            $command['args'] = $this->args($command);
+            // режим прогона назначает только сервер, модели его не доверяют
+            unset($command['args']['dry_run']);
+            $reply['command'] = $command;
+            $name = trim((string) ($command['tool'] ?? ''));
+            $definition = $this->definition($name);
+            $isRead = $definition !== null && !empty($definition['annotations']['readOnlyHint']);
+
+            if ($isRead && $reads >= self::MAX_READS) {
+                return $this->limitDialog();
+            }
+            if ($isRead) {
+                $reads++;
+            }
+
+            $this->conversation()->addDecision($reply);
+            $answer = $this->run($command);
+            $lastAnswer = $answer;
+            $lastCommand = $command;
+            $this->conversation()->addResult($name, $answer);
+            $this->journalCommand($phrase, $command, $answer);
+
+            if (!empty($answer['needs_confirm'])) {
+                $this->conversation()->awaiting(Conversation::AWAITING_CONFIRMATION);
+                $answer['phrase'] = $phrase;
+                $answer['command'] = $command;
+                $answer['model'] = (string) ($reply['model'] ?? '');
+
+                return $this->dialog($answer);
+            }
+
+            // успешное чтение и ошибка команды идут модели следующим сообщением: она может
+            // уточнить аргументы, спросить редактора или дать обычный ответ
+        }
+
+        return $this->limitDialog();
+    }
+
+    /** Сбой модели: повтор продолжит уже сохранённую историю без повторных чтений */
+    private function modelFailure(string $phrase, array $reply): array
+    {
+        $message = (string) ($reply['message'] ?? 'Модель не ответила');
+        $retry = !empty($reply['retry']);
+        $this->conversation()->awaiting(
+            $retry ? Conversation::AWAITING_RETRY : Conversation::AWAITING_USER,
+            $message
+        );
+        $this->journal(EVENT_CORE_AI_ERROR, 'Фраза "' . self::quote($phrase) . '": ' . $message);
+
+        return $this->dialog([
+            'success' => false,
+            'tool' => '',
+            'phrase' => $phrase,
+            'message' => $message,
+            'retry' => $retry,
+        ]);
+    }
+
+    /** Остановка по лимиту: незавершённой записи при этом нет */
+    private function limitDialog(): array
+    {
+        $message = 'Задание требует слишком много шагов. Уточните его или попросите продолжить';
+        $this->conversation()->awaiting(Conversation::AWAITING_USER, $message);
+
+        return $this->dialog([
+            'success' => false,
+            'tool' => '',
+            'message' => $message,
+            'limited' => true,
+            'retry' => false,
+        ]);
+    }
+
+    /** Фраза и результат каждой команды остаются в журнале аудита */
+    private function journalCommand(string $phrase, array $command, array $answer): void
+    {
         $text = 'Фраза "' . self::quote($phrase) . '" -> ' . trim((string) ($command['tool'] ?? ''))
             . ' ' . json_encode($this->args($command), JSON_UNESCAPED_UNICODE);
 
@@ -261,8 +442,12 @@ class Assistant
         else {
             $this->journal(EVENT_CORE_AI_COMMAND, $text);
         }
+    }
 
-        return $answer;
+    /** Добавляет серверное состояние, не перекрывая ответ команды */
+    private function dialog(array $answer): array
+    {
+        return array_merge($this->conversation()->state(), $answer);
     }
 
     /**
@@ -358,21 +543,37 @@ class Assistant
         $pending = $this->pending();
 
         if (self::readOnly()) {
-            return $this->refused((string) ($pending['tool'] ?? ''));
+            $this->conversation()->awaiting(Conversation::AWAITING_USER);
+            return $this->dialog($this->refused((string) ($pending['tool'] ?? '')));
         }
 
         if ($pending === null) {
-            return ['success' => false, 'tool' => '', 'message' => 'Ни одна команда не ждёт подтверждения'];
+            $this->conversation()->awaiting(Conversation::AWAITING_USER);
+            return $this->dialog([
+                'success' => false,
+                'tool' => '',
+                'message' => 'Ни одна команда не ждёт подтверждения',
+            ]);
         }
 
         $this->erase();
 
         if ((int) $pending['user'] !== (int) $this->user->id) {
-            return ['success' => false, 'tool' => '', 'message' => 'Команду подготовил другой пользователь'];
+            $this->conversation()->awaiting(Conversation::AWAITING_USER);
+            return $this->dialog([
+                'success' => false,
+                'tool' => '',
+                'message' => 'Команду подготовил другой пользователь',
+            ]);
         }
 
         if (time() - (int) $pending['at'] > self::CONFIRM_TTL) {
-            return ['success' => false, 'tool' => '', 'message' => 'Команда устарела, назовите её заново'];
+            $this->conversation()->awaiting(Conversation::AWAITING_USER);
+            return $this->dialog([
+                'success' => false,
+                'tool' => '',
+                'message' => 'Команда устарела, назовите её заново',
+            ]);
         }
 
         $answer = $this->execute((string) $pending['tool'], (array) $pending['args']);
@@ -385,7 +586,10 @@ class Assistant
             $answer['message'] = (string) ($answer['message'] ?? 'Команда не исполнилась');
         }
 
-        return $answer;
+        $this->conversation()->addResult((string) $pending['tool'], $answer);
+        $this->conversation()->awaiting(Conversation::AWAITING_USER);
+
+        return $this->dialog($answer);
     }
 
     /**
@@ -397,8 +601,12 @@ class Assistant
     public function cancel(): array
     {
         $had = $this->erase();
+        $this->conversation()->awaiting(Conversation::AWAITING_USER);
 
-        return ['success' => true, 'message' => $had ? 'Команда снята' : 'Ожидающих команд нет'];
+        return $this->dialog([
+            'success' => true,
+            'message' => $had ? 'Команда снята' : 'Ожидающих команд нет',
+        ]);
     }
 
     /**
@@ -445,6 +653,9 @@ class Assistant
         }
 
         $dropped = $on ? $this->erase() : false;
+        if ($dropped) {
+            $this->conversation()->awaiting(Conversation::AWAITING_USER);
+        }
 
         $message = $on
             ? ($dropped

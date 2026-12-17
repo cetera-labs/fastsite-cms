@@ -52,6 +52,27 @@ if (Ai\Assistant::enabled()) {
             ];
             break;
 
+        // история и состояние диалога после перезагрузки панели
+        case 'state':
+            $res = $assistant->state();
+            break;
+
+        // новый диалог, если нет ожидающей записи
+        case 'reset':
+            $res = $assistant->reset(
+                isset($_POST['dialog_id']) ? (string) $_POST['dialog_id'] : null,
+                isset($_POST['revision']) ? (int) $_POST['revision'] : null
+            );
+            break;
+
+        // повтор обращения к модели без новой фразы и повторного чтения
+        case 'retry':
+            $res = $assistant->retry(
+                isset($_POST['dialog_id']) ? (string) $_POST['dialog_id'] : null,
+                isset($_POST['revision']) ? (int) $_POST['revision'] : null
+            );
+            break;
+
         // переключатель режима «Только чтение» на тулбаре панели
         case 'readonly':
             $res = $assistant->setReadOnly(!empty($_REQUEST['value']) && $_REQUEST['value'] !== '0');
@@ -86,7 +107,11 @@ if (Ai\Assistant::enabled()) {
                 break;
             }
 
-            $res = $assistant->ask($phrase);
+            $res = $assistant->ask(
+                $phrase,
+                isset($_POST['dialog_id']) ? (string) $_POST['dialog_id'] : null,
+                isset($_POST['revision']) ? (int) $_POST['revision'] : null
+            );
             break;
 
         default:

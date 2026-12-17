@@ -3,6 +3,7 @@ namespace Cetera\Tests\Smoke;
 
 use Cetera\Ai\Assistant;
 use Cetera\Ai\Context;
+use Cetera\Ai\Conversation;
 use Cetera\Ai\Provider;
 use Cetera\Application;
 use Cetera\Mcp\Tools;
@@ -214,6 +215,18 @@ final class AiAssistantTest extends TestCase
             'key'      => 'ключ-теста-9e1f',
             'handler'  => $this->stack($responses, $history),
         ]);
+    }
+
+    /** Ассистент с серверной историей в отдельном хранилище и ответами модели по порядку */
+    private function dialogAssistant(array $responses, array &$history = []): Assistant
+    {
+        $assistant = $this->assistant();
+        $user = User::getByLogin($this->login);
+        $this->assertInstanceOf(User::class, $user);
+        $assistant->setConversation(new Conversation($user, new \ArrayObject()));
+        $assistant->setProvider($this->provider($responses, $history));
+
+        return $assistant;
     }
 
     /** Ответ chat/completions: текст модели или список текстовых блоков */
@@ -1276,6 +1289,173 @@ final class AiAssistantTest extends TestCase
         $this->assertEmpty($data['retry'] ?? false, 'Уточнение модели предлагают повторить как сбой');
     }
 
+    /** История живёт в хранилище сеанса, а чужой идентификатор и старая версия отклоняются */
+    public function testConversationKeepsMessagesAndChecksRevision(): void
+    {
+        $this->assistant();
+        $user = User::getByLogin($this->login);
+        $this->assertInstanceOf(User::class, $user);
+
+        $store = new \ArrayObject();
+        $conversation = new Conversation($user, $store);
+        $conversation->addUser('найди материал');
+        $conversation->addDecision(['type' => Provider::TYPE_ANSWER, 'text' => 'Нашёл один материал']);
+        $conversation->awaiting(Conversation::AWAITING_USER);
+        $conversation->addUser('сними его с публикации');
+
+        $state = $conversation->state();
+        $id = (string) $state['dialog_id'];
+        $revision = (int) $state['revision'];
+
+        $this->assertNull($conversation->accept($id, $revision));
+        $this->assertNotNull($conversation->accept('чужой-диалог', $revision));
+        $this->assertNotNull($conversation->accept($id, $revision - 1));
+
+        $messages = $conversation->messages();
+        $this->assertCount(3, $messages);
+        $this->assertSame('user', $messages[0]['role']);
+        $this->assertSame('assistant', $messages[1]['role']);
+        $this->assertSame('сними его с публикации', $messages[2]['content']);
+
+        // новый объект читает тот же сеанс: так панель восстанавливает историю после перезагрузки
+        $restored = new Conversation($user, $store);
+        $this->assertSame($id, $restored->state()['dialog_id']);
+        $this->assertSame($revision, $restored->state()['revision']);
+        $this->assertCount(3, $restored->events());
+    }
+
+    /** Результат команды остаётся JSON, а старые вызовы уходят вместе со своими результатами */
+    public function testConversationTrimsToolResultsAndKeepsPairs(): void
+    {
+        $this->assistant();
+        $user = User::getByLogin($this->login);
+        $this->assertInstanceOf(User::class, $user);
+
+        $conversation = new Conversation($user, new \ArrayObject());
+        $conversation->addUser('проверь материалы');
+
+        for ($n = 0; $n < 12; $n++) {
+            $conversation->addDecision([
+                'type' => Provider::TYPE_TOOL,
+                'command' => ['tool' => 'get_material', 'args' => ['id' => $n + 1]],
+            ]);
+            $rows = [];
+            for ($id = 0; $id < 40; $id++) {
+                $rows[] = ['id' => $id, 'name' => 'Материал ' . $id];
+            }
+            $conversation->addResult('get_material', [
+                'materials' => $rows,
+                'text' => str_repeat('д', 20000),
+            ]);
+        }
+
+        $events = $conversation->events();
+        $this->assertLessThanOrEqual(Conversation::EVENT_LIMIT, count($events));
+        $this->assertLessThanOrEqual(Conversation::CHAR_LIMIT,
+            mb_strlen((string) json_encode($events, JSON_UNESCAPED_UNICODE), 'UTF-8'));
+        $this->assertNotSame('tool_result', $events[0]['type'] ?? '', 'История началась с результата без вызова');
+
+        $calls = count(array_filter($events, static fn($event) => ($event['type'] ?? '') === 'tool_call'));
+        $results = count(array_filter($events, static fn($event) => ($event['type'] ?? '') === 'tool_result'));
+        $this->assertSame($calls, $results, 'Сокращение разорвало пару вызов-результат');
+
+        $result = $events[1]['content'];
+        $this->assertLessThanOrEqual(Conversation::TOOL_LIMIT,
+            mb_strlen((string) json_encode($result, JSON_UNESCAPED_UNICODE), 'UTF-8'));
+        $this->assertSame(0, $result['materials'][0]['id'], 'Идентификатор материала сократили');
+        $this->assertSame(20, $result['materials'][20]['truncated'] ?? null);
+        $this->assertLessThanOrEqual(1001, mb_strlen($result['text'], 'UTF-8'));
+    }
+
+    /** Вход state возвращает историю, reset начинает новый диалог, конфликты не меняют её */
+    public function testStateAndResetRestoreConversationOverHttp(): void
+    {
+        $this->enableAssistant();
+        $this->pref(Provider::PREF_ENDPOINT, null);
+        $this->pref(Provider::PREF_MODEL, null);
+
+        $answer = $this->bo(['action' => 'ask', 'phrase' => 'найди материал']);
+        $this->assertFalse($answer['success']);
+        $id = (string) $answer['dialog_id'];
+
+        $state = $this->bo(['action' => 'state']);
+        $this->assertTrue($state['success']);
+        $this->assertSame($id, $state['dialog_id']);
+        $this->assertCount(1, $state['events']);
+        $this->assertSame('найди материал', $state['events'][0]['content']);
+
+        $conflict = $this->bo([
+            'action' => 'ask', 'phrase' => 'не добавляй это', 'dialog_id' => 'чужой', 'revision' => $state['revision'],
+        ]);
+        $this->assertFalse($conflict['success']);
+        $this->assertTrue($conflict['conflict'] ?? false);
+
+        $conflict = $this->bo([
+            'action' => 'ask', 'phrase' => 'и это не добавляй', 'dialog_id' => $id, 'revision' => $state['revision'] - 1,
+        ]);
+        $this->assertFalse($conflict['success']);
+        $this->assertTrue($conflict['conflict'] ?? false);
+        $this->assertCount(1, $conflict['events']);
+
+        $reset = $this->bo([
+            'action' => 'reset', 'dialog_id' => $id, 'revision' => $state['revision'],
+        ]);
+        $this->assertTrue($reset['success']);
+        $this->assertNotSame($id, $reset['dialog_id']);
+        $this->assertSame([], $reset['events']);
+    }
+
+    /** Новый диалог не отменяет скрыто ожидающую запись */
+    public function testResetDoesNotDropPendingCommand(): void
+    {
+        $this->enableAssistant();
+        [$material] = $this->newMaterial();
+        $proposal = $this->command('update_material', ['id' => $material, 'publish' => 0]);
+        $this->assertTrue($proposal['needs_confirm'] ?? false, (string) ($proposal['message'] ?? ''));
+
+        $reset = $this->bo(['action' => 'reset']);
+        $this->assertFalse($reset['success']);
+        $this->assertNotEmpty($reset['pending']);
+        $this->assertSame(Conversation::AWAITING_CONFIRMATION, $reset['state']);
+
+        $ask = $this->bo(['action' => 'ask', 'phrase' => 'начни другое задание']);
+        $this->assertFalse($ask['success']);
+        $this->assertStringContainsString('Сначала подтвердите или отмените', $ask['message']);
+
+        $this->assertTrue($this->bo(['action' => 'cancel'])['success']);
+        $this->assertNull($this->bo(['action' => 'pending'])['pending']);
+    }
+
+    /** Повтор не добавляет фразу второй раз и использует уже сохранённую историю */
+    public function testRetryKeepsSingleUserMessage(): void
+    {
+        $this->enableAssistant();
+        $history = [];
+        $assistant = $this->assistant();
+        $user = User::getByLogin($this->login);
+        $this->assertInstanceOf(User::class, $user);
+        $conversation = new Conversation($user, new \ArrayObject());
+        $assistant->setConversation($conversation);
+        $assistant->setProvider($this->provider([
+            new ConnectException('модель недоступна', new Request('POST', 'https://model.invalid')),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Теперь отвечаю')),
+        ], $history));
+
+        $first = $assistant->ask('найди материал');
+        $this->assertFalse($first['success']);
+        $this->assertTrue($first['retry']);
+
+        $second = $assistant->retry($first['dialog_id'], $first['revision']);
+        $this->assertTrue($second['success'], (string) ($second['message'] ?? ''));
+        $this->assertSame('Теперь отвечаю', $second['message']);
+        $this->assertCount(2, $history);
+        $this->assertCount(1, array_filter($conversation->events(), static fn($event) => $event['type'] === 'user'));
+
+        $messages = json_decode((string) $history[1]['request']->getBody(), true)['messages'];
+        $this->assertCount(2, $messages, 'Повтор добавил фразу в историю второй раз');
+        $this->assertSame('найди материал', $messages[1]['content']);
+    }
+
     /**
      * Сбой модели редактор повторяет одной кнопкой (CCTM-1656): ответ несёт ту же фразу и флаг
      * retry, чтобы панель не заставляла набирать задание заново. Настроенность модели и её отказ
@@ -1316,10 +1496,11 @@ final class AiAssistantTest extends TestCase
         $this->enableAssistant();
         [$id] = $this->newMaterial();
 
-        $assistant = $this->assistant();
-        $assistant->setProvider($this->provider([
+        $history = [];
+        $assistant = $this->dialogAssistant([
             $this->completion($this->named('find_materials', ['q' => 'Материал ассистента', 'subfolders' => 1])),
-        ]));
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Нашёл материалы теста')),
+        ], $history);
 
         $data = $assistant->ask('найди материалы, которые завёл тест');
 
@@ -1327,6 +1508,7 @@ final class AiAssistantTest extends TestCase
         $this->assertSame('find_materials', $data['tool']);
         $this->assertSame('тестовая-модель', $data['model']);
         $this->assertArrayNotHasKey('needs_confirm', $data, 'Читающую команду модели попросили подтвердить');
+        $this->assertCount(2, $history, 'Результат чтения не вернули модели');
 
         $found = array_column((array) ($data['result']['materials'] ?? []), 'id');
         $this->assertContains($id, array_map('intval', $found), 'Команда модели нашла не тот список');
@@ -1359,6 +1541,7 @@ final class AiAssistantTest extends TestCase
 
             $assistant->setProvider($this->provider([
                 $this->completion($this->named('find_entities', ['entity' => 'test_order', 'query' => '8 999 123-45-67'])),
+                $this->completion($this->said(Provider::TYPE_ANSWER, 'Нашёл заказ №412')),
             ]));
 
             $data = $assistant->ask('найди заказ по телефону 8 999 123-45-67');
@@ -1376,6 +1559,166 @@ final class AiAssistantTest extends TestCase
         }
 
         $this->assertArrayNotHasKey('test_order', Tools::entities(), 'Сущность теста осталась в реестре');
+    }
+
+    /** Два чтения идут подряд, а обычный ответ модель даёт уже по их результатам */
+    public function testDialogChainsTwoReadsBeforeAnswer(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+        $history = [];
+        $assistant = $this->dialogAssistant([
+            $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+            $this->completion($this->named('get_material', ['id' => $id])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Материал найден и прочитан')),
+        ], $history);
+
+        $data = $assistant->ask('найди и прочитай материал теста');
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? ''));
+        $this->assertSame('Материал найден и прочитан', $data['message']);
+        $this->assertCount(3, $history);
+        $this->assertSame($id, (int) ($data['result']['material']['id'] ?? 0));
+
+        $second = (string) $history[1]['request']->getBody();
+        $third = (string) $history[2]['request']->getBody();
+        $this->assertStringContainsString('tool_result find_materials', $second);
+        $this->assertStringContainsString('tool_result get_material', $third);
+
+        $types = array_column($assistant->conversation()->events(), 'type');
+        $this->assertSame(['user', 'tool_call', 'tool_result', 'tool_call', 'tool_result', 'assistant'], $types);
+    }
+
+    /** После неоднозначного поиска модель спрашивает, а не пишет первый найденный объект */
+    public function testDialogAmbiguousResultBecomesQuestionWithoutWrite(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+        $history = [];
+        $assistant = $this->dialogAssistant([
+            $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+            $this->completion($this->said(Provider::TYPE_QUESTION, 'Какой из найденных материалов выбрать?')),
+        ], $history);
+
+        $data = $assistant->ask('найди материал теста');
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? ''));
+        $this->assertSame(Provider::TYPE_QUESTION, $data['type']);
+        $this->assertSame('Какой из найденных материалов выбрать?', $data['message']);
+        $this->assertCount(2, $history);
+        $this->assertArrayNotHasKey('needs_confirm', $data);
+        $this->assertTrue($this->isPublished($id), 'Уточнение изменило материал без команды редактора');
+    }
+
+    /** Ошибка чтения уходит модели, и она отвечает редактору обычной фразой */
+    public function testDialogReadErrorReturnsToModel(): void
+    {
+        $this->enableAssistant();
+        $history = [];
+        $assistant = $this->dialogAssistant([
+            $this->completion($this->named('get_material', ['id' => 0])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Нужен настоящий номер материала')),
+        ], $history);
+
+        $data = $assistant->ask('покажи материал без номера');
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? ''));
+        $this->assertSame('Нужен настоящий номер материала', $data['message']);
+        $this->assertCount(2, $history);
+        $messages = json_decode((string) $history[1]['request']->getBody(), true)['messages'];
+        $result = end($messages);
+        $this->assertStringContainsString('tool_result get_material', $result['content']);
+        $this->assertStringContainsString('Нужно указать id материала', $result['content']);
+    }
+
+    /** Пятое чтение не выполняется: цикл останавливается без записи и лишних вызовов */
+    public function testDialogStopsAtReadLimit(): void
+    {
+        $this->enableAssistant();
+        $history = [];
+        $assistant = $this->dialogAssistant(array_fill(
+            0,
+            Assistant::MAX_DECISIONS,
+            $this->completion($this->named('list_sections'))
+        ), $history);
+
+        $data = $assistant->ask('перечисляй разделы');
+
+        $this->assertFalse($data['success']);
+        $this->assertTrue($data['limited'] ?? false);
+        $this->assertCount(Assistant::MAX_READS + 1, $history);
+        $this->assertCount(Assistant::MAX_READS, array_filter(
+            $assistant->conversation()->events(),
+            static fn($event) => $event['type'] === 'tool_result'
+        ));
+        $this->assertNull($assistant->pending());
+    }
+
+    /** На предложении записи цикл заканчивается, следующего обращения к модели нет */
+    public function testDialogWriteStopsBeforeNextModelCall(): void
+    {
+        $this->enableAssistant();
+        $history = [];
+        $this->assistant();
+        $user = User::getByLogin($this->login);
+        $this->assertInstanceOf(User::class, $user);
+        $assistant = new class($user) extends Assistant {
+            public function run(array $command, bool $confirmed = false): array
+            {
+                return [
+                    'success' => true,
+                    'tool' => $command['tool'],
+                    'needs_confirm' => true,
+                    'dry_run' => true,
+                    'changes' => [['field' => 'publish', 'from' => 1, 'to' => 0]],
+                ];
+            }
+        };
+        $assistant->setConversation(new Conversation($user, new \ArrayObject()));
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('update_material', ['id' => 7, 'publish' => 0, 'dry_run' => 1])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Этот ответ не нужен')),
+        ], $history));
+
+        $data = $assistant->ask('сними публикацию');
+
+        $this->assertTrue($data['needs_confirm'] ?? false);
+        $this->assertSame(Conversation::AWAITING_CONFIRMATION, $data['state']);
+        $this->assertCount(1, $history, 'После записывающего решения модель позвали снова');
+        $call = array_values(array_filter(
+            $assistant->conversation()->events(),
+            static fn($event) => $event['type'] === 'tool_call'
+        ))[0];
+        $this->assertArrayNotHasKey('dry_run', $call['args'], 'Модель назначила режим прогона сама');
+    }
+
+    /** После сбоя модели повтор использует готовый результат чтения, а не выполняет его заново */
+    public function testDialogRetryDoesNotRepeatReads(): void
+    {
+        $this->enableAssistant();
+        $history = [];
+        $assistant = $this->dialogAssistant([
+            $this->completion($this->named('list_sections')),
+            new ConnectException('модель недоступна', new Request('POST', 'https://model.invalid')),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Разделы уже прочитаны')),
+        ], $history);
+
+        $first = $assistant->ask('прочитай разделы');
+        $this->assertFalse($first['success']);
+        $this->assertTrue($first['retry']);
+        $this->assertCount(2, $history);
+
+        $second = $assistant->retry($first['dialog_id'], $first['revision']);
+        $this->assertTrue($second['success'], (string) ($second['message'] ?? ''));
+        $this->assertCount(3, $history);
+        $this->assertCount(1, array_filter(
+            $assistant->conversation()->events(),
+            static fn($event) => $event['type'] === 'tool_result'
+        ), 'Повтор выполнил чтение заново');
+        $this->assertCount(1, array_filter(
+            $assistant->conversation()->events(),
+            static fn($event) => $event['type'] === 'user'
+        ));
     }
 
     /**
@@ -1472,12 +1815,13 @@ final class AiAssistantTest extends TestCase
         $assistant = $this->assistant();
         $assistant->setProvider($this->provider([
             $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Нашёл материалы')),
         ], $history));
 
         $data = $assistant->ask('обновить новость про выставку в разделе ассистента ' . $alias);
 
         $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - команда модели не исполнилась');
-        $this->assertCount(1, $history, 'Обращений к модели было больше одного');
+        $this->assertCount(2, $history, 'Чтение и человеческий ответ должны идти двумя обращениями');
 
         $body = json_decode((string) $history[0]['request']->getBody(), true);
         $this->assertIsArray($body['messages'] ?? null);
@@ -1513,6 +1857,7 @@ final class AiAssistantTest extends TestCase
 
         $assistant->setProvider($this->provider([
             $this->completion($this->named('update_material', ['id' => $id, 'publish' => 0])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Предпросмотр готов')),
         ]));
 
         $data = $assistant->ask('Сними публикацию с этого материала');
@@ -1540,6 +1885,7 @@ final class AiAssistantTest extends TestCase
         $assistant = $this->assistant();
         $assistant->setProvider($this->provider([
             $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Нашёл материалы')),
         ]));
 
         $data = $assistant->ask($phrase);
@@ -1547,8 +1893,8 @@ final class AiAssistantTest extends TestCase
         $this->assertTrue($data['success'], (string) ($data['message'] ?? ''));
 
         $text = (string) $app->getConn()->fetchOne(
-            'SELECT text FROM event_log WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 1',
-            [EVENT_CORE_AI_COMMAND, $before]
+            'SELECT text FROM event_log WHERE code = ? AND id > ? AND text LIKE ? ORDER BY id DESC LIMIT 1',
+            [EVENT_CORE_AI_COMMAND, $before, '%find_materials%']
         );
 
         $this->assertStringContainsString($phrase, $text, 'Фразу редактора в журнал не записали');
@@ -1572,11 +1918,14 @@ final class AiAssistantTest extends TestCase
         $phrase = 'Удали таблицу журналов';
 
         $assistant = $this->assistant();
-        $assistant->setProvider($this->provider([$this->completion($this->named('drop_table', ['id' => 1]))]));
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('drop_table', ['id' => 1])),
+            $this->completion($this->said(Provider::TYPE_ANSWER, 'Такой команды у сайта нет')),
+        ]));
 
         $data = $assistant->ask($phrase);
 
-        $this->assertFalse($data['success'], 'Команду вне реестра исполнили');
+        $this->assertTrue($data['success'], 'Модель не получила ошибку команды для человеческого ответа');
         $this->assertArrayHasKey('drop_table', $data['errors']);
         $this->assertSame('drop_table', $data['command']['tool']);
 
