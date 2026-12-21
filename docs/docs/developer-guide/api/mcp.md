@@ -54,7 +54,7 @@ curl -X POST https://site.example/mcp \
         "protocolVersion": "2025-11-25",
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "fastsite-cms", "title": "Fastsite CMS", "version": "3.81.3" },
-        "instructions": "Контент сайта правят только инструментами: сначала get_site_schema, затем find_materials или list_sections, и после этого create_material, update_material, move_section. Значения полей принимаются те, что схема объявила writable. Перед записью проверьте намерение тем же вызовом с dry_run=1: ответ покажет, что изменится. Ошибку поля инструмент возвращает со списком полей - исправьте значение и повторите вызов."
+        "instructions": "Контент сайта правят только инструментами: сначала get_site_schema, затем find_materials или list_sections, и после этого create_material, update_material, copy_material, move_section. Значения полей принимаются те, что схема объявила writable. Перед записью проверьте намерение тем же вызовом с dry_run=1: ответ покажет, что изменится. Ошибку поля инструмент возвращает со списком полей - исправьте значение и повторите вызов."
     }
 }
 ```
@@ -99,6 +99,7 @@ Streamable HTTP без состояний: одно сообщение — од�
 | `get_material` | описание материала и значения его полей | `id`, `type` |
 | `create_material` | создаёт материал, `dry_run=1` отвечает списком изменений | `catalog`, `fields`, `type`, `publish`, `dry_run` |
 | `update_material` | меняет присланные поля; переносит (`catalog`) и публикует (`publish`) | `id`, `fields`, `catalog`, `publish`, `dry_run` |
+| `copy_material` | создаёт копию материала в другом разделе; `dry_run=1` отвечает, куда попадёт копия, под каким адресом и выйдет ли на сайт | `id`, `catalog`, `type`, `dry_run` |
 | `move_section` | переносит раздел, адреса пересчитывает ядро | `id`, `parent`, `dry_run` |
 | `get_widget_docs` | виджеты сайта: параметры по умолчанию, шаблоны, способ вызова | `name` |
 | `render_widget` | HTML виджета и фактически применённые параметры | `name`, `params` |
@@ -107,6 +108,11 @@ Streamable HTTP без состояний: одно сообщение — од�
 [Запись контента через REST API]({{site.baseurl}}/docs/developer-guide/api/content-write.html): те же
 параметры, те же ответы. Раздел задают номером или путём от корня (`"default/news"`), тип материалов —
 alias или номером.
+
+Перенос материала делают `update_material` с `catalog` — отдельного инструмента нет. `copy_material`
+намеренно не принимает поля: копия берёт значения оригинала, а правят их следующим вызовом
+`update_material`. Alias копия получает собственный — в разделе, где такое имя уже занято, к нему
+добавляется `_copy`, затем `_copy_2`; `dry_run` называет итоговый адрес заранее.
 
 ## Ответ инструмента
 
@@ -317,7 +323,8 @@ $this->registerMcpTool([
 `tests/Smoke/McpServerTest.php` ходит на `/mcp` dev-сайта с токеном пользователя `agent`: проверяет
 `initialize`, `ping`, `tools/list`, `tools/call`, правила транспорта (`202` без тела, `405` на `GET`,
 `401` без токена, `-32601`/`-32602`) и полный цикл работы с материалом — `dry_run`, запись, чтение
-полей, правку, публикацию, поиск `q`, перенос раздела и ошибку занятого alias. Dev-инструменты тест
+полей, правку, публикацию, поиск `q`, копирование материала в другой раздел, перенос раздела и ошибку
+занятого alias. Dev-инструменты тест
 включает и выключает той же настройкой `mcp_dev_tools`. Реестр плагинов проверяют в процессе того же
 теста: регистрируют инструмент, читают его из `tools/list` и вызывают через `tools/call`, а заодно
 проверяют префикс имени, занятое имя ядра, сбой обработчика и обрезку длинного ответа. На живом сервере
@@ -331,7 +338,7 @@ $this->registerMcpTool([
 - [Схема контента сайта]({{site.baseurl}}/docs/developer-guide/api/site-schema.html) — что отдаёт
   `get_site_schema`.
 - [Запись контента через REST API]({{site.baseurl}}/docs/developer-guide/api/content-write.html) — что
-  делают `create_material`, `update_material`, `move_section`.
+  делают `create_material`, `update_material`, `copy_material`, `move_section`.
 - [Авторизация в REST API]({{site.baseurl}}/docs/developer-guide/api/authorization.html) — токен,
   группа API, лимиты частоты, журнал аудита.
 - [Описание API в формате OpenAPI]({{site.baseurl}}/docs/developer-guide/api/openapi.html) — та же

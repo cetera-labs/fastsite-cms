@@ -1,8 +1,8 @@
 <?php
 /**
- * Готовит dev-сайт к запросам через REST API (CCTM-1630) и к MCP-серверу (CCTM-1633):
- * кладёт в .prefs ключ подписи токенов, включает инструменты разработки MCP и заводит
- * учётку агента с группой доступа к API.
+ * Готовит dev-сайт к запросам через REST API (CCTM-1630), к MCP-серверу (CCTM-1633) и к
+ * ИИ-ассистенту админки (CCTM-1636): кладёт в .prefs ключ подписи токенов, включает
+ * инструменты разработки MCP и ассистента, заводит учётку агента с группой доступа к API.
  *
  * Запускается внутри php-контейнера из dev/bin/install.sh; повторно можно так:
  *
@@ -48,6 +48,13 @@ if (!$application->getVar('mcp_dev_tools')) {
 if (!$application->getVar('mcp_shots_url')) {
     $application->setVar('mcp_shots_url', 'http://shots:3000');
     echo "mcp_shots_url записан в .prefs\n";
+}
+
+// на dev-сайте ассистента включают, чтобы проверять вход action_ai.php руками;
+// боевой сайт решает сам, а без настройки вход отвечает, что ассистент выключен
+if (!$application->getVar('ai_assistant')) {
+    $application->setVar('ai_assistant', 1);
+    echo "ai_assistant включён на dev-сайте\n";
 }
 
 // агент — обычный пользователь back office, но с отдельной группой доступа к API

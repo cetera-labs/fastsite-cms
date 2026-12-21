@@ -75,6 +75,8 @@ class BackOffice {
 		$this->registerEvent(EVENT_CORE_MATH_PUB      , $t->_('Опубликован материал'));
 		$this->registerEvent(EVENT_CORE_MATH_UNPUB    , $t->_('Раcпубликован материал'));
 		$this->registerEvent(EVENT_CORE_USER_PROP     , $t->_('Изменен пользователь'));		
+		$this->registerEvent(EVENT_CORE_AI_COMMAND    , $t->_('ИИ-ассистент исполнил команду сайта'));
+		$this->registerEvent(EVENT_CORE_AI_ERROR      , $t->_('ИИ-ассистент: ошибка обращения к модели'));
 			
     }
 	

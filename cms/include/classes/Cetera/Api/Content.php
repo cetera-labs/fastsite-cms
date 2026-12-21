@@ -203,6 +203,47 @@ class Content
     }
 
     /**
+     * Что даст копирование материала: «было -> станет» по новому объекту.
+     *
+     * Копия появляется одним шагом, поэтому в отчёте не правка полей, а три факта: в каком
+     * разделе окажется копия, под каким адресом и выйдет ли она на сайт. Материал копирует
+     * и бит публикации, поэтому опубликованный оригинал даёт опубликованную копию.
+     *
+     * @param Material $m материал, который копируют
+     * @param Section|null $from раздел-источник, null если материал вне дерева
+     * @param Section $to раздел, куда пойдёт копия
+     * @param string $alias адрес, который получит копия
+     * @return array<int,array{field:string,title:string,from:mixed,to:mixed}>
+     */
+    public static function copyChanges(Material $m, ?Section $from, Section $to, string $alias): array
+    {
+        $bits = (int)($m->raw_fields['type'] ?? 0);
+
+        return [
+            [
+                'field' => 'catalog_id',
+                'title' => self::message(self::EXTRA_TITLES['catalog_id']),
+                'from'  => $from ? self::address($from) : self::message('материал вне разделов'),
+                'to'    => self::address($to),
+            ],
+            [
+                'field' => 'alias',
+                'title' => self::message('Адрес копии'),
+                'from'  => (string)$m->alias,
+                'to'    => $alias,
+            ],
+            [
+                'field' => 'publish',
+                'title' => self::message('Публикация копии'),
+                'from'  => self::state($bits),
+                'to'    => $bits & MATH_PUBLISHED
+                    ? self::message('выйдет на сайт сразу')
+                    : self::message('останется черновиком'),
+            ],
+        ];
+    }
+
+    /**
      * Значения полей материала, как их отдаёт форма редактирования.
      *
      * @param Material $m
@@ -422,6 +463,17 @@ class Content
         }
 
         return 1;
+    }
+
+    /**
+     * Раздел назван вместе с адресом: «Раздел: 12» редактору ничего не говорит.
+     *
+     * @param Section $c
+     * @return string
+     */
+    private static function address(Section $c): string
+    {
+        return $c->name.' ('.rtrim((string)$c->getFullUrl(false), '/').')';
     }
 
     /**

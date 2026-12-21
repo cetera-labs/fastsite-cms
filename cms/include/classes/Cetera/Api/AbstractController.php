@@ -25,6 +25,9 @@ use Cetera\User;
  * нужных полномочий — 403. Токен выдаёт POST /api/getToken по логину и паролю;
  * ключ подписи задают настройкой api_jwt_key в .prefs, срок действия — api_jwt_lifetime.
  *
+ * Контроллер вызывают и изнутри сайта: так работают инструменты MCP-сервера и
+ * ИИ-ассистент. Вызывающий код называет пользователя сам — см. setInternalUser().
+ *
  * @package FastsiteCMS
  * @api
  */
@@ -83,6 +86,12 @@ class AbstractController extends AbstractRestfulController
      * @var User|null
      */
     public $user = null;
+
+    /**
+     * Пользователя назвал вызывающий код сайта, а не токен в заголовке
+     * @var bool
+     */
+    private $internalUser = false;
 
     /** Причина, по которой запрос не авторизован */
     private ?string $authError = null;
@@ -159,8 +168,11 @@ class AbstractController extends AbstractRestfulController
     {
         $action = $this->getActionName();
 
-        // лимит считаем до авторизации: без токена сайт тоже можно нагружать
-        $this->checkRateLimit($action);
+        // лимит частоты бережёт сайт от внешнего клиента; внутренний вызов —
+        // не запросы прохожего, а шаги ассистента одного вошедшего пользователя
+        if (!$this->internalUser) {
+            $this->checkRateLimit($action);
+        }
 
         if ($this->isPublic($action)) {
             // токен на открытом действии не обязателен, но если он предъявлен —
@@ -278,6 +290,19 @@ class AbstractController extends AbstractRestfulController
      */
     public function checkAuth($groups = null)
     {
+        // внутреннего пользователя проверил вызывающий код: сеанс админки или токен
+        // MCP-сервера. Спрашивать у него группу API нельзя - редактор сайта состоит
+        // в группе back office, а доступ к API ему не выдают. Полномочия на разделы
+        // остаются: их проверяет checkCatalogRight() в действиях контроллера.
+        if ($this->internalUser) {
+            if (!$this->user || !$this->user->isEnabled()) {
+                $this->getResponse()->setStatusCode(403);
+                throw new \Exception('Пользователь недоступен');
+            }
+
+            return $this->user;
+        }
+
         if (!$this->tryAuth()) {
             $this->getResponse()->setStatusCode(401);
             throw new \Exception('Ошибка авторизации: '.$this->authError);
@@ -347,6 +372,27 @@ class AbstractController extends AbstractRestfulController
             'errors'  => $errors,
             'error'   => ['message' => 'Значения полей не прошли проверку'],
         ]);
+    }
+
+    /**
+     * Называет пользователем запроса того, кто уже вошёл на сайт.
+     *
+     * Так контроллер получают инструменты MCP-сервера и ИИ-ассистент: они строят запрос
+     * внутри процесса, и предъявлять токен им не от чего. Проверку групп такой запрос
+     * проходит без требования GROUP_API, доступ к разделам и запись в журнал аудита
+     * остаются на месте.
+     *
+     * Метод доступен коду сайта: снаружи, из HTTP-запроса, пользователем не делится.
+     *
+     * @param User $user пользователь сеанса админки или владельца токена
+     * @return $this
+     */
+    public function setInternalUser(User $user)
+    {
+        $this->user         = $user;
+        $this->internalUser = true;
+
+        return $this;
     }
 
     /**

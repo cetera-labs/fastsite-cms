@@ -1,0 +1,877 @@
+<?php
+namespace Cetera\Tests\Smoke;
+
+use Cetera\Ai\Assistant;
+use Cetera\Ai\Provider;
+use Cetera\Application;
+use Cetera\Tests\Support\Cms;
+use Cetera\User;
+use GuzzleHttp\Client;
+use GuzzleHttp\Cookie\CookieJar;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * ИИ-ассистент админки (CCTM-1636): исполнение команды, названной моделью.
+ *
+ * Проверяют вход cms/include/action_ai.php и класс Cetera\Ai\Assistant. Важны четыре вещи:
+ * исполняют только команды из реестра инструментов сайта, записывающую команду показывают
+ * заранее (dry_run) и подтверждают из сеанса, права берут у пользователя админки без
+ * требования группы API, а в журнале аудита остаётся метка команды ассистента.
+ *
+ * Команды передают готовым JSON - так их отдаёт модель. Обмен с моделью проверяют
+ * подменой транспорта (Cetera\Ai\Provider с GuzzleHttp\Handler\MockHandler): реального
+ * эндпоинта нет, но запрос и разбор ответа идут тем же кодом, что и на рабочем сайте.
+ *
+ * Тест заводит раздел, материал и учётку редактора, и убирает их за собой.
+ */
+final class AiAssistantTest extends TestCase
+{
+    /** Токен пользователя agent: вход в API ограничен десятью попытками в минуту */
+    private static ?string $agentToken = null;
+
+    /** Id сервера сайта: под корнем сайта разделы не создают */
+    private static ?int $serverId = null;
+
+    /** Логин редактора без группы доступа к API */
+    private string $login = '';
+
+    /** Пароль созданного редактора */
+    private string $pass = '';
+
+    /** Id редактора - он становится автором материала теста */
+    private int $userId = 0;
+
+    /** Сеанс редактора в админке */
+    private ?CookieJar $jar = null;
+
+    /** Id разделов теста: материалы уходят вместе с разделом */
+    private array $sections = [];
+
+    /** Был ли создан пользователь теста */
+    private bool $createdUser = false;
+
+    /** Настройки .prefs, которые тест менял: их возвращает tearDown */
+    private array $prefs = [];
+
+    private function client(): Client
+    {
+        return new Client([
+            'base_uri' => Cms::url(),
+            'http_errors' => false,
+            'allow_redirects' => false,
+            'timeout' => 60,
+        ]);
+    }
+
+    /** Включает ассистента на сайте настройкой .prefs */
+    private function enableAssistant(bool $on = true): void
+    {
+        Cms::app()->setVar('ai_assistant', $on ? 1 : null);
+    }
+
+    /**
+     * Сеанс редактора: группы back office и контента, группы API нет.
+     *
+     * На такой учётке видено, что ассистент не требует доступа к REST API.
+     */
+    private function editorJar(): CookieJar
+    {
+        if ($this->jar) {
+            return $this->jar;
+        }
+
+        $this->login = 'ai' . substr(md5(uniqid('', true)), 0, 6);
+        $this->pass  = bin2hex(random_bytes(6));
+
+        $user = User::create();
+        $user->setFields([
+            'login'    => $this->login,
+            'name'     => 'Редактор теста ассистента',
+            'email'    => $this->login . '@localhost',
+            'describ'  => 'Учётка теста AiAssistantTest',
+            'disabled' => 0,
+        ]);
+        $user->setPassword($this->pass);
+        $user->addGroup(GROUP_BACKOFFICE);
+        $user->addGroup(GROUP_CONTENT);
+        $user->save();
+        $this->createdUser = true;
+        $this->userId      = (int)$user->id;
+
+        $this->assertFalse($user->hasRight(GROUP_API), 'Тестовый редактор попал в группу API - проверка прав бессмысленна');
+
+        $jar = new CookieJar();
+        $response = $this->client()->post('/cms/include/action_login.php', [
+            'cookies'     => $jar,
+            'form_params' => ['login' => $this->login, 'pass' => $this->pass, 'locale' => 'ru'],
+        ]);
+        $data = json_decode((string)$response->getBody(), true);
+
+        if (empty($data['success'])) {
+            throw new \RuntimeException('Редактор не вошёл в админку: ' . $response->getBody());
+        }
+
+        return $this->jar = $jar;
+    }
+
+    /**
+     * Дёргает вход ассистента от имени редактора.
+     *
+     * @return array ответ админки как массив
+     */
+    private function bo(array $params): array
+    {
+        $response = $this->client()->post('/cms/include/action_ai.php', [
+            'cookies'     => $this->editorJar(),
+            'form_params' => $params,
+        ]);
+
+        $data = json_decode((string)$response->getBody(), true);
+
+        $this->assertIsArray($data, 'Вход ассистента ответил не JSON: ' . $response->getBody());
+
+        return $data;
+    }
+
+    /** Команда для входа ассистента */
+    private function command(string $tool, array $args = []): array
+    {
+        return $this->bo([
+            'action'  => 'run',
+            'command' => json_encode(['tool' => $tool, 'args' => $args], JSON_UNESCAPED_UNICODE),
+        ]);
+    }
+
+    /**
+     * Меняет настройку .prefs, возвращая её в tearDown.
+     *
+     * Адрес модели на dev-сайте не настроен: тест смотрит, что провайдер делает без него,
+     * и не должен оставить настройку после себя.
+     */
+    private function pref(string $key, mixed $value): void
+    {
+        $app = Cms::app();
+
+        if (!array_key_exists($key, $this->prefs)) {
+            $this->prefs[$key] = $app->getVar($key);
+        }
+
+        $app->setVar($key, $value);
+    }
+
+    /**
+     * Транспорт модели: ответы задаёт тест, в сеть никто не выходит.
+     *
+     * @param array $responses ответы по порядку - Response или исключение
+     * @param array $history куда класть посланные запросы
+     */
+    private function stack(array $responses, array &$history = []): HandlerStack
+    {
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($history));
+
+        return $stack;
+    }
+
+    /**
+     * Провайдер с подменённым транспортом.
+     *
+     * @param array $responses ответы модели по порядку
+     * @param array $history куда класть посланные запросы
+     */
+    private function provider(array $responses, array &$history = []): Provider
+    {
+        return new Provider([
+            'endpoint' => 'https://model.invalid/v1/chat/completions',
+            'model'    => 'тестовая-модель',
+            'key'      => 'ключ-теста-9e1f',
+            'handler'  => $this->stack($responses, $history),
+        ]);
+    }
+
+    /** Ответ chat/completions: текст модели или список текстовых блоков */
+    private function completion(array|string $content): Response
+    {
+        return new Response(200, ['Content-Type' => 'application/json'], (string) json_encode([
+            'choices' => [['message' => ['role' => 'assistant', 'content' => $content]]],
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Команда в том виде, в каком её отдаёт модель */
+    private function named(string $tool, array|string $args = []): string
+    {
+        return json_encode(['tool' => $tool, 'args' => $args], JSON_UNESCAPED_UNICODE);
+    }
+
+    /** Ассистент в процессе теста: тот же код, что за входом админки */
+    private function assistant(): Assistant
+    {
+        $this->editorJar();
+        $user = User::getByLogin($this->login);
+
+        if (!$user instanceof User) {
+            throw new \RuntimeException('Редактор теста не нашёлся в базе');
+        }
+
+        return new Assistant($user);
+    }
+
+    /**
+     * Токен пользователя API: им тест создаёт и убирает разделы с материалами.
+     *
+     * Держат его в статическом поле: за каждым токеном стоит попытка входа, а вход
+     * в API ограничен десятью попытками в минуту с одного адреса.
+     */
+    private function token(): string
+    {
+        if (self::$agentToken === null) {
+            $response = $this->client()->post('/api/getToken', [
+                'json' => [
+                    'login'    => getenv('DEV_API_LOGIN') ?: 'agent',
+                    'password' => getenv('DEV_API_PASSWORD') ?: 'agent',
+                ],
+            ]);
+            $data = json_decode((string)$response->getBody(), true);
+
+            $this->assertSame(200, $response->getStatusCode(),
+                'Пользователь agent не получил токен: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
+
+            self::$agentToken = $data['data']['token'];
+        }
+
+        return self::$agentToken;
+    }
+
+    /** Запись REST API от имени агента */
+    private function api(string $url, array $body = []): array
+    {
+        $response = $this->client()->post($url, [
+            'headers' => ['Authorization' => 'Bearer ' . $this->token()],
+            'json'    => $body,
+        ]);
+
+        return [
+            $response->getStatusCode(),
+            json_decode((string)$response->getBody(), true),
+            (string)$response->getBody(),
+        ];
+    }
+
+    /** Чтение REST API от имени агента */
+    private function apiGet(string $url): array
+    {
+        $response = $this->client()->get($url, [
+            'headers' => ['Authorization' => 'Bearer ' . $this->token()],
+        ]);
+
+        return [
+            $response->getStatusCode(),
+            json_decode((string)$response->getBody(), true),
+            (string)$response->getBody(),
+        ];
+    }
+
+    /** Сервер сайта: под корнем сайта разделы не создают */
+    private function server(): int
+    {
+        if (self::$serverId === null) {
+            [$code, $catalogs, $text] = $this->apiGet('/api/catalog');
+
+            $this->assertSame(200, $code, $text);
+            $this->assertNotEmpty($catalogs['data'][0]['id'], 'На dev-сайте нет серверов: разделам негде стоять');
+
+            self::$serverId = (int)$catalogs['data'][0]['id'];
+        }
+
+        return self::$serverId;
+    }
+
+    /**
+     * Опубликованный материал, который тест снимает с публикации.
+     *
+     * Раздел и материал создаёт агент через REST API, а автором материала становится
+     * редактор: без этого правка упиралась бы в разрешение на чужие материалы.
+     *
+     * @return array{0:int,1:string} id материала и alias раздела
+     */
+    private function newMaterial(): array
+    {
+        // автором становится тот же редактор, чей сеанс проверяют тесты
+        $this->editorJar();
+
+        $alias = 'ai' . substr(md5(uniqid('', true)), 0, 8);
+
+        [$code, $created, $text] = $this->api('/api/catalog/create', [
+            'parent' => $this->server(),
+            'name'   => 'Раздел ассистента ' . $alias,
+            'alias'  => $alias,
+            'typ'    => 'materials',
+        ]);
+
+        $this->assertSame(200, $code, $text);
+        $id = (int)$created['data']['id'];
+        $this->sections[] = $id;
+
+        [$code, $material, $text] = $this->api('/api/material/create', [
+            'catalog' => $id,
+            'name'    => 'Материал ассистента ' . $alias,
+            'alias'   => $alias . '-mat',
+            'text'    => 'Текст материала теста',
+            'publish' => 1,
+        ]);
+
+        $this->assertSame(200, $code, $text);
+        $this->assertNotEmpty($material['data']['id'], $text);
+
+        $mat = (int)$material['data']['id'];
+        Cms::app()->getConn()->executeStatement('UPDATE materials SET autor = ? WHERE id = ?', [$this->userId, $mat]);
+
+        return [$mat, $alias];
+    }
+
+    /** Публикует ли материал сейчас - читают строку таблицы, а не ответ */
+    private function isPublished(int $id): bool
+    {
+        return (bool) ((int) Cms::app()->getConn()->fetchOne('SELECT type FROM materials WHERE id = ?', [$id]) & MATH_PUBLISHED);
+    }
+
+    /** Сколько материалов на сайте: копирование обязано добавить ровно одну строку */
+    private function countMaterials(): int
+    {
+        return (int) Cms::app()->getConn()->fetchOne('SELECT COUNT(*) FROM materials');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (array_reverse($this->sections) as $id) {
+            $this->api('/api/catalog/delete', ['id' => $id]);
+        }
+        $this->sections = [];
+
+        if ($this->createdUser) {
+            $user = User::getByLogin($this->login);
+            if ($user) {
+                $user->delete();
+            }
+            $this->createdUser = false;
+        }
+
+        $this->enableAssistant(false);
+
+        foreach ($this->prefs as $key => $value) {
+            Cms::app()->setVar($key, $value === false ? null : $value);
+        }
+        $this->prefs = [];
+
+        // ассистент подставляет в процесс теста своего пользователя и метку запроса
+        Application::getInstance()->setUser(false);
+        Application::getInstance()->setRequestSource('');
+
+        parent::tearDown();
+    }
+
+    /** До настройки ai_assistant вход не исполняет ничего */
+    public function testAssistantWaitsForPref(): void
+    {
+        $this->enableAssistant(false);
+
+        $data = $this->command('find_materials', []);
+
+        $this->assertFalse($data['success'], 'Ассистент исполняет команду без настройки ai_assistant');
+        $this->assertStringContainsString('выключен', $data['message']);
+
+        $this->enableAssistant();
+
+        $data = $this->bo(['action' => 'tools']);
+
+        $this->assertTrue($data['success'], 'При включённой настройке список команд пуст');
+        $names = array_column($data['commands'], 'tool');
+        $this->assertContains('find_materials', $names);
+        $this->assertContains('update_material', $names);
+        $this->assertContains('copy_material', $names, 'Команда копирования не попала в список команд ассистента');
+    }
+
+    /** Команду берут из реестра инструментов: чужого имени ассистент не исполняет */
+    public function testUnknownCommandDoesNotRun(): void
+    {
+        $this->enableAssistant();
+
+        $data = $this->command('drop_table', ['id' => 1]);
+
+        $this->assertFalse($data['success']);
+        $this->assertArrayHasKey('drop_table', $data['errors']);
+        $this->assertStringContainsString('нет среди инструментов', $data['errors']['drop_table']);
+
+        $data = $this->command('');
+
+        $this->assertFalse($data['success']);
+        $this->assertArrayHasKey('tool', $data['errors'], 'Пустое имя команды осталось без замечания');
+    }
+
+    /** Аргументы сверяют со схемой инструмента: лишнее, недостающее и значение вне списка */
+    public function testArgumentsFollowToolSchema(): void
+    {
+        $this->enableAssistant();
+
+        $data = $this->command('find_materials', ['q' => 'текст', 'bogus' => 1]);
+
+        $this->assertFalse($data['success'], 'Лишний параметр не заметили');
+        $this->assertStringContainsString('не принимает параметр', $data['errors']['bogus']);
+
+        $data = $this->command('get_material', []);
+
+        $this->assertFalse($data['success'], 'Команду без обязательного id пропустили');
+        $this->assertArrayHasKey('id', $data['errors']);
+
+        $data = $this->command('update_material', ['id' => 1, 'publish' => 5]);
+
+        $this->assertFalse($data['success'], 'Значение вне списка enum прошло проверку');
+        $this->assertStringContainsString('не подходит', $data['errors']['publish']);
+    }
+
+    /** Команду только для чтения исполняют без подтверждения */
+    public function testReadOnlyCommandRunsAtOnce(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $data = $this->command('find_materials', ['q' => 'Материал ассистента', 'subfolders' => 1]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - читающая команда не исполнилась');
+        $this->assertArrayNotHasKey('needs_confirm', $data, 'Читающую команду попросили подтвердить');
+        $this->assertNotEmpty($data['result']['materials'], 'Команда нашла ничего');
+
+        $found = array_column($data['result']['materials'], 'id');
+        $this->assertContains($id, array_map('intval', $found), 'Материал теста не нашёлся по названию');
+
+        $this->assertNull($this->bo(['action' => 'pending'])['pending'], 'Читающая команда отложилась до подтверждения');
+    }
+
+    /**
+     * Записывающую команду показывают до записи: dry_run того же контроллера, ожидание
+     * в сеансе и незаписанные строки в таблицах.
+     */
+    public function testWriteCommandWaitsForConfirmation(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $this->assertTrue($this->isPublished($id), 'Материал теста создался неопубликованным');
+
+        $data = $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - команда не прошла проверку');
+        $this->assertTrue($data['needs_confirm'], 'Записывающую команду не попросили подтвердить');
+        $this->assertTrue($data['dry_run'], 'В ответе нет отметки сухого прогона');
+        $this->assertGreaterThan(0, $data['expires_in']);
+
+        $pending = $this->bo(['action' => 'pending']);
+
+        $this->assertSame('update_material', $pending['pending']['tool'], 'В сеансе не легла команда');
+        $this->assertSame($id, (int)$pending['pending']['args']['id']);
+
+        $this->assertTrue($this->isPublished($id), 'Сухой прогон снял публикацию');
+    }
+
+    /**
+     * Команда копирования идёт тем же путём, что и правка: сухой прогон называет адрес
+     * копии, а подтверждение пишет её в разделе.
+     */
+    public function testCopyCommandWaitsForConfirmation(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        [, $stored] = $this->apiGet('/api/material/get?id=' . $id);
+        $catalog = (int) $stored['data']['catalog']['id'];
+        $before  = $this->countMaterials();
+
+        $data = $this->command('copy_material', ['id' => $id, 'catalog' => $catalog]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - команда не прошла проверку');
+        $this->assertTrue($data['needs_confirm'], 'Копирование не попросили подтвердить');
+        $this->assertTrue($data['dry_run'], 'В ответе нет отметки сухого прогона');
+
+        $changes = array_column((array) ($data['changes'] ?? []), null, 'field');
+
+        $this->assertArrayHasKey('alias', $changes, 'Команда не показала адрес копии: ' . json_encode($data, JSON_UNESCAPED_UNICODE));
+        $this->assertStringEndsWith('_copy', (string) ($changes['alias']['to'] ?? ''), 'Копия в свой раздел не получила свободный адрес');
+        $this->assertSame($before, $this->countMaterials(), 'Сухой прогон скопировал материал');
+
+        $pending = $this->bo(['action' => 'pending']);
+
+        $this->assertSame('copy_material', $pending['pending']['tool'], 'В сеанс не легла команда копирования');
+        $this->assertSame($catalog, (int) $pending['pending']['args']['catalog']);
+
+        $data = $this->bo(['action' => 'confirm']);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённое копирование не исполнилось');
+        $this->assertStringEndsWith('_copy', (string) ($data['result']['material']['alias'] ?? ''), 'Копия записана под другим адресом');
+        $this->assertSame($before + 1, $this->countMaterials(), 'После подтверждения копии нет');
+    }
+
+    /** Подтверждение исполняет то, что лежит в сеансе, и помечает правку в журнале */
+    public function testConfirmationWritesAndMarksJournal(): void
+    {
+        $this->enableAssistant();
+
+        $app = Cms::app();
+        $enabled = Application::configGet('events_log_enabled');
+        Application::configSet('events_log_enabled', array_unique(array_merge((array)$enabled, [EVENT_CORE_MATH_UNPUB])));
+        $before = (int)$app->getConn()->fetchOne('SELECT MAX(id) FROM event_log');
+
+        try {
+            [$id] = $this->newMaterial();
+            $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+            $data = $this->bo(['action' => 'confirm']);
+
+            $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждённая команда не исполнилась');
+            $this->assertTrue($data['confirmed'], 'В ответе нет отметки подтверждения');
+            $this->assertFalse($this->isPublished($id), 'После подтверждения материал остался опубликованным');
+
+            $text = (string)$app->getConn()->fetchOne(
+                'SELECT text FROM event_log WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 1',
+                [EVENT_CORE_MATH_UNPUB, $before]
+            );
+
+            $this->assertStringStartsWith('[AI ', $text, 'Снятие с публикации записали без метки ассистента');
+            $this->assertNull($this->bo(['action' => 'pending'])['pending'], 'Исполненную команду не убрали из сеанса');
+        } finally {
+            Application::configSet('events_log_enabled', $enabled);
+        }
+    }
+
+    /** Отказ снимает команду, и исполнять после него нечего */
+    public function testRefusalRemovesPendingCommand(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $data = $this->bo(['action' => 'cancel']);
+
+        $this->assertTrue($data['success'], 'Отказ не приняли');
+        $this->assertNull($this->bo(['action' => 'pending'])['pending'], 'После отказа команда осталась в сеансе');
+
+        $data = $this->bo(['action' => 'confirm']);
+
+        $this->assertFalse($data['success'], 'После отказа команда всё-таки исполнилась');
+        $this->assertTrue($this->isPublished($id), 'Отказ снял публикацию');
+    }
+
+    /** Подтверждение берут из сеанса: присланную повторно команду исполняют не её */
+    public function testConfirmationIgnoresCommandFromRequest(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+        [$other] = $this->newMaterial();
+
+        $this->command('update_material', ['id' => $id, 'publish' => 0]);
+
+        $data = $this->bo([
+            'action'    => 'confirm',
+            'command'   => json_encode(['tool' => 'update_material', 'args' => ['id' => $other, 'publish' => 0]]),
+        ]);
+
+        $this->assertTrue($data['success'], ($data['message'] ?? '') . ' - подтверждение не прошло');
+        $this->assertFalse($this->isPublished($id), 'Подтверждение исполнило не отложенную команду');
+        $this->assertTrue($this->isPublished($other), 'Подтверждение тронуло материал, которого не показывали');
+    }
+
+    // ------------------------------------------------- разговор с моделью (CCTM-1638)
+
+    /** Без настроек .prefs вход не обращается в сеть и говорит, чего не хватает */
+    public function testAskWithoutModelSaysIt(): void
+    {
+        $this->enableAssistant();
+        $this->pref(Provider::PREF_ENDPOINT, null);
+        $this->pref(Provider::PREF_MODEL, null);
+
+        $data = $this->bo(['action' => 'ask', 'phrase' => 'Сними публикацию с материала']);
+
+        $this->assertFalse($data['success']);
+        $this->assertStringContainsString('Модель не настроена', $data['message']);
+        $this->assertStringContainsString('ai_endpoint', $data['message']);
+
+        $data = $this->bo(['action' => 'ask', 'phrase' => '   ']);
+
+        $this->assertFalse($data['success'], 'Пустую фразу отправили модели');
+        $this->assertStringContainsString('написать', $data['message']);
+
+        $this->enableAssistant(false);
+
+        $data = $this->bo(['action' => 'ask', 'phrase' => 'Сними публикацию']);
+
+        $this->assertFalse($data['success'], 'Выключенный ассистент спросил модель');
+    }
+
+    /** Адрес и имя модели берут из .prefs: без них запрос не уходит */
+    public function testProviderWaitsForPrefs(): void
+    {
+        $this->pref(Provider::PREF_ENDPOINT, null);
+        $this->pref(Provider::PREF_MODEL, null);
+
+        $this->assertFalse(Provider::configured(), 'Модель кажется настроенной без адреса и имени');
+
+        $this->pref(Provider::PREF_ENDPOINT, 'https://model.invalid/v1/chat/completions');
+        $this->assertFalse(Provider::configured(), 'Одного адреса не хватает для настроенной модели');
+
+        $this->pref(Provider::PREF_MODEL, 'тестовая-модель');
+
+        $this->assertTrue(Provider::configured());
+        $this->assertSame('тестовая-модель', (new Provider())->model());
+
+        $reply = (new Provider(['endpoint' => '', 'model' => '', 'handler' => new MockHandler([])]))
+            ->reply('Сними публикацию', []);
+
+        $this->assertFalse($reply['success']);
+        $this->assertStringContainsString('ai_endpoint', $reply['message']);
+        $this->assertStringContainsString('ai_model', $reply['message']);
+
+        $reply = $this->provider([])->reply('   ', []);
+
+        $this->assertFalse($reply['success'], 'Пустую фразу отправили модели');
+        $this->assertStringContainsString('написать', (string) $reply['message']);
+    }
+
+    /** Модели шлют адрес, ключ, список команд сайта и фразу редактора */
+    public function testProviderSendsCommandsAndPhrase(): void
+    {
+        $definitions = $this->assistant()->tools();
+        $history     = [];
+
+        $reply = $this->provider([$this->completion($this->named('find_materials', ['q' => 'отчёт']))], $history)
+            ->reply('   Найди материалы про отчёт   ', $definitions);
+
+        $this->assertTrue($reply['success'], (string) ($reply['message'] ?? ''));
+        $this->assertSame('find_materials', $reply['command']['tool']);
+        $this->assertSame(['q' => 'отчёт'], $reply['command']['args']);
+        $this->assertSame('тестовая-модель', $reply['model']);
+        $this->assertGreaterThanOrEqual(0, $reply['elapsed']);
+
+        $this->assertCount(1, $history, 'Обращений к модели было больше одного');
+        $request = $history[0]['request'];
+
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('model.invalid', $request->getUri()->getHost());
+        $this->assertSame('/v1/chat/completions', $request->getUri()->getPath());
+        $this->assertSame('Bearer ключ-теста-9e1f', $request->getHeaderLine('Authorization'));
+
+        $body = json_decode((string) $request->getBody(), true);
+
+        $this->assertSame('тестовая-модель', $body['model']);
+        $this->assertSame(0, $body['temperature']);
+        $this->assertSame('system', $body['messages'][0]['role']);
+        $this->assertSame('user', $body['messages'][1]['role']);
+        $this->assertSame('Найди материалы про отчёт', $body['messages'][1]['content']);
+
+        // реестр инструментов сайта и есть белый список команд - его и видит модель
+        $this->assertStringContainsString('find_materials', $body['messages'][0]['content']);
+        $this->assertStringContainsString('update_material', $body['messages'][0]['content']);
+    }
+
+    /** Своя модель часто работает без ключа: заголовка Authorization тогда нет */
+    public function testProviderSendsNoKeyWhenModelDoesNotNeedIt(): void
+    {
+        $history  = [];
+        $provider = new Provider([
+            'endpoint' => 'https://model.invalid/v1/chat/completions',
+            'model'    => 'своя-модель',
+            'timeout'  => 5,
+            'handler'  => $this->stack([$this->completion($this->named('get_site_schema'))], $history),
+        ]);
+
+        $reply = $provider->reply('Покажи схему сайта', []);
+
+        $this->assertTrue($reply['success'], (string) ($reply['message'] ?? ''));
+        $this->assertFalse($history[0]['request']->hasHeader('Authorization'),
+            'Ключ ушёл модели, которой его не задавали');
+    }
+
+    /** Команду находят в ответе модели: блок кода, пояснения, список и блоки текста */
+    public function testProviderReadsCommandFromAnyAnswer(): void
+    {
+        $command = $this->named('get_material', ['id' => 7]);
+
+        $answers = [
+            $command,
+            "```json\n" . $command . "\n```",
+            "Сейчас посмотрю материал.\n\n" . $command . "\n\nЕсли что-то не так - скажите.",
+            json_encode(['commands' => [['tool' => 'get_material', 'args' => ['id' => 7]]]], JSON_UNESCAPED_UNICODE),
+            $this->named('get_material', json_encode(['id' => 7])),  // аргументы могли прийти строкой
+            [['type' => 'text', 'text' => $command]],                // содержимое - список блоков
+        ];
+
+        foreach ($answers as $n => $content) {
+            $reply = $this->provider([$this->completion($content)])->reply('Покажи материал 7', []);
+
+            $this->assertTrue($reply['success'], 'Ответ ' . ($n + 1) . ': ' . (string) ($reply['message'] ?? ''));
+            $this->assertSame('get_material', $reply['command']['tool'], 'Из ответа ' . ($n + 1) . ' команду не достали');
+            $this->assertSame(7, (int) $reply['command']['args']['id'], 'Из ответа ' . ($n + 1) . ' аргументы не прочли');
+        }
+    }
+
+    /** Пустой ответ, HTML вместо JSON, ошибка соединения и 5xx - редактору говорят причину */
+    public function testProviderReportsModelFailures(): void
+    {
+        $chatter = json_encode(['choices' => [['message' => ['content' => 'Сейчас всё сделаю']]]], JSON_UNESCAPED_UNICODE);
+
+        $cases = [
+            [new Response(200, [], ''), 'пустой ответ'],
+            [new Response(200, [], '<html>шлюз не нашёл модель</html>'), 'не JSON'],
+            [new Response(503, [], 'Сервис временно недоступен'), 'ответила 503'],
+            [new Response(200, [], '{"choices":[]}'), 'нет текста'],
+            [new Response(200, [], '{"choices":[{"message":{"role":"assistant"}}]}'), 'нет текста'],
+            [new Response(200, [], $chatter), 'не назвала команду'],
+            [new ConnectException('домен не находится', new Request('POST', 'https://model.invalid')), 'не ответила'],
+        ];
+
+        foreach ($cases as $n => $case) {
+            $reply = $this->provider([$case[0]])->reply('Сними публикацию', []);
+
+            $this->assertFalse($reply['success'], 'Ответ ' . ($n + 1) . ' провайдер счёл удачным');
+            $this->assertStringContainsString($case[1], (string) $reply['message'], 'Про ответ ' . ($n + 1) . ' сказали не то');
+        }
+
+        $reply = $this->provider([new Response(500, [], str_repeat('подробности ', 300))])
+            ->reply('Сними публикацию', []);
+
+        $this->assertLessThan(400, mb_strlen((string) $reply['message']), 'Длинный ответ лёг в сообщение целиком');
+    }
+
+    /** Причина отказа модели доходит до редактора, ключ доступа - нет */
+    public function testProviderReportsRefusalAndHidesKey(): void
+    {
+        $refusal = json_encode(['tool' => '', 'reason' => 'в задании нет названия материала'], JSON_UNESCAPED_UNICODE);
+
+        $reply = $this->provider([$this->completion($refusal)])->reply('Сними публикацию', []);
+
+        $this->assertFalse($reply['success']);
+        $this->assertStringContainsString('отказалась', (string) $reply['message']);
+        $this->assertStringContainsString('в задании нет названия материала', (string) $reply['message']);
+
+        $reply = $this->provider([new Response(401, [], 'invalid api key: ключ-теста-9e1f')])
+            ->reply('Сними публикацию', []);
+
+        $this->assertFalse($reply['success']);
+        $this->assertStringNotContainsString('ключ-теста-9e1f', (string) $reply['message'], 'Ключ доступа ушёл в ответ');
+        $this->assertStringContainsString('***', (string) $reply['message']);
+    }
+
+    /** Команду только для чтения модель получает сразу, как и названную вручную */
+    public function testModelReadOnlyCommandRunsAtOnce(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('find_materials', ['q' => 'Материал ассистента', 'subfolders' => 1])),
+        ]));
+
+        $data = $assistant->ask('найди материалы, которые завёл тест');
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? '') . ' - команда модели не исполнилась');
+        $this->assertSame('find_materials', $data['tool']);
+        $this->assertSame('тестовая-модель', $data['model']);
+        $this->assertArrayNotHasKey('needs_confirm', $data, 'Читающую команду модели попросили подтвердить');
+
+        $found = array_column((array) ($data['result']['materials'] ?? []), 'id');
+        $this->assertContains($id, array_map('intval', $found), 'Команда модели нашла не тот список');
+    }
+
+    /** Записывающую команду модель проводит через тот же сухой прогон, что и команду вручную */
+    public function testModelWriteCommandShowsChanges(): void
+    {
+        $this->enableAssistant();
+        [$id] = $this->newMaterial();
+
+        $assistant = $this->assistant();
+        $manual    = $assistant->run(['tool' => 'update_material', 'args' => ['id' => $id, 'publish' => 0]]);
+
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('update_material', ['id' => $id, 'publish' => 0])),
+        ]));
+
+        $data = $assistant->ask('Сними публикацию с этого материала');
+
+        // сеанса админки в процессе теста нет, отложить команду некуда - подтверждение
+        // проверяют на входе админки; здесь важно, что команда дошла до сухого прогона
+        $this->assertTrue((bool) ($data['dry_run'] ?? false), 'Команду модели не показали заранее');
+        $this->assertSame($manual['changes'] ?? null, $data['changes'] ?? null,
+            'Сухой прогон команды модели показал другое');
+        $this->assertSame($id, (int) $data['command']['args']['id']);
+        $this->assertSame('Сними публикацию с этого материала', $data['phrase']);
+        $this->assertTrue($this->isPublished($id), 'Команда модели записала данные без подтверждения');
+    }
+
+    /** В журнале остаются и фраза редактора, и команда, которую выбрала модель */
+    public function testJournalKeepsPhraseAndCommand(): void
+    {
+        $this->enableAssistant();
+        $this->newMaterial();
+
+        $app    = Cms::app();
+        $phrase = 'Покажи материалы ассистента ' . substr(md5(uniqid('', true)), 0, 6);
+        $before = (int) $app->getConn()->fetchOne('SELECT MAX(id) FROM event_log');
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([
+            $this->completion($this->named('find_materials', ['q' => 'Материал ассистента'])),
+        ]));
+
+        $data = $assistant->ask($phrase);
+
+        $this->assertTrue($data['success'], (string) ($data['message'] ?? ''));
+
+        $text = (string) $app->getConn()->fetchOne(
+            'SELECT text FROM event_log WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 1',
+            [EVENT_CORE_AI_COMMAND, $before]
+        );
+
+        $this->assertStringContainsString($phrase, $text, 'Фразу редактора в журнал не записали');
+        $this->assertStringContainsString('find_materials', $text, 'Команду модели в журнал не записали');
+
+        $errors = (int) $app->getConn()->fetchOne(
+            'SELECT COUNT(*) FROM event_log WHERE code = ? AND id > ?',
+            [EVENT_CORE_AI_ERROR, $before]
+        );
+
+        $this->assertSame(0, $errors, 'Удачный разбор лёг в журнал ошибок');
+    }
+
+    /** Команду, которой нет в реестре, модель не проводит, и отказ видно в журнале */
+    public function testModelCannotInventCommand(): void
+    {
+        $this->enableAssistant();
+
+        $app    = Cms::app();
+        $before = (int) $app->getConn()->fetchOne('SELECT MAX(id) FROM event_log');
+        $phrase = 'Удали таблицу журналов';
+
+        $assistant = $this->assistant();
+        $assistant->setProvider($this->provider([$this->completion($this->named('drop_table', ['id' => 1]))]));
+
+        $data = $assistant->ask($phrase);
+
+        $this->assertFalse($data['success'], 'Команду вне реестра исполнили');
+        $this->assertArrayHasKey('drop_table', $data['errors']);
+        $this->assertSame('drop_table', $data['command']['tool']);
+
+        $text = (string) $app->getConn()->fetchOne(
+            'SELECT text FROM event_log WHERE code = ? AND id > ? ORDER BY id DESC LIMIT 1',
+            [EVENT_CORE_AI_ERROR, $before]
+        );
+
+        $this->assertStringContainsString($phrase, $text, 'Отказ записали без фразы редактора');
+        $this->assertStringContainsString('drop_table', $text, 'Отказ записали без команды модели');
+    }
+}

@@ -241,7 +241,8 @@ class Protocol
     private function instructions(): string
     {
         return 'Контент сайта правят только инструментами: сначала get_site_schema, '
-            . 'затем find_materials или list_sections, и после этого create_material, update_material, move_section. '
+            . 'затем find_materials или list_sections, и после этого create_material, update_material, '
+            . 'copy_material, move_section. '
             . 'Значения полей принимаются те, что схема объявила writable. '
             . 'Перед записью проверьте намерение тем же вызовом с dry_run=1: ответ покажет, что изменится. '
             . 'Ошибку поля инструмент возвращает со списком полей - исправьте значение и повторите вызов.';

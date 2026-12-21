@@ -1308,6 +1308,10 @@ class Application {
 			EVENT_CORE_BO_LOGIN_OK,
 			EVENT_CORE_BO_LOGIN_FAIL,
 			EVENT_CORE_LOG_CLEAR,
+			// команды ассистента записывают всегда: правка пришла не из формы, и без записи
+			// не понять, что именно попросил редактор и какую команду выбрала модель
+			EVENT_CORE_AI_COMMAND,
+			EVENT_CORE_AI_ERROR,
 			//EVENT_CORE_DIR_CREATE,
 			//EVENT_CORE_DIR_EDIT,
 			//EVENT_CORE_DIR_DELETE,
